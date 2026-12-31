@@ -8,8 +8,8 @@ Camera video never leaves the phone: only movement data and voice are sent, and 
 
 ## Status
 
-Early development. The app opens to a start screen and can't join a call yet. Phases, gates and
-tasks are in [`ROADMAP.md`](ROADMAP.md).
+Early development. The app opens to a start screen that checks WebRTC can start. It can't join a
+call yet. Phases, gates and tasks are in [`ROADMAP.md`](ROADMAP.md).
 
 ## What you need
 
@@ -36,6 +36,8 @@ export APPIMAGE_EXTRACT_AND_RUN=1   # lets xtool's AppImage run without FUSE
 xtool dev build                     # build only
 xtool dev                           # build and install on the connected iPhone
 ```
+
+The first build downloads the WebRTC library, about 46 MB.
 
 In WSL, connect the iPhone first, from PowerShell. `usbipd list` shows its bus ID:
 
