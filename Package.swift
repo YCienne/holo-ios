@@ -17,11 +17,17 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "HoloCore"),
+        // An exact version, because each WebRTC release can change behaviour in
+        // a call. Upgrade on purpose, and try it on the phone.
+        .package(url: "https://github.com/stasel/WebRTC.git", exact: "159.0.0"),
     ],
     targets: [
         .target(
             name: "Holo",
-            dependencies: ["HoloCore"]
+            dependencies: [
+                "HoloCore",
+                .product(name: "WebRTC", package: "WebRTC"),
+            ]
         ),
     ]
 )
