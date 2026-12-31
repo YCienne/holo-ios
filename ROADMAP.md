@@ -14,7 +14,7 @@ Gate: My iPhone joins a call started in the web app, and I hear the person on th
 Approved: no
 Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev build`
 
-- [ ] 1. Set up the repository: the app with xtool, named Holo on the home screen, the `HoloCore` package with one passing test, a `.gitignore` and a `README.md` saying how to build and install.
+- [x] 1. Set up the repository: the app with xtool, named Holo on the home screen, the `HoloCore` package with one passing test, a `.gitignore` and a `README.md` saying how to build and install.
 - [ ] 2. Add the WebRTC library, create a peer connection when the app opens, and show on screen that it worked. This proves the library builds, installs and runs through xtool. If it doesn't, stop and tell me before trying another library. (review)
 - [ ] 3. `HoloCore`: every signalling and control message in the Holo protocol, with validation and tests, carried over from the web app.
 - [ ] 4. `Connection`: join a room by its code over WebSocket, with a clear message for a wrong code, a full room and a server that is still waking up.
