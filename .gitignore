@@ -1,0 +1,31 @@
+# Swift build output (the app's and HoloCore's)
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+
+# The app bundle xtool writes, and its editor setup
+/xtool/
+/.bsp/
+
+# Secrets and signing files: this repository is public
+.env
+.env.*
+!.env.example
+.netrc
+*.p8
+*.p12
+*.cer
+*.key
+*.pem
+*.mobileprovision
+
+# Local Claude Code state
+.claude/
+
+# Logs, OS and editor files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

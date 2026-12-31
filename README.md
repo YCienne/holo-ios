@@ -1,0 +1,51 @@
+# Holo for iPhone
+
+Holo is a call app in which each person appears to the other as a live 3D figure instead of a video
+feed. This is the native iPhone app. It will join the same calls as the
+[Holo web app](https://github.com/YCienne/Holo) and stand the other person, life-size, in your room.
+
+Camera video never leaves the phone: only movement data and voice are sent, and neither is stored.
+
+## Status
+
+Early development. The app opens to a start screen and can't join a call yet. Phases, gates and
+tasks are in [`ROADMAP.md`](ROADMAP.md).
+
+## What you need
+
+- Linux, or Windows with WSL (developed on Ubuntu 24.04 in WSL)
+- Swift 6.4
+- [xtool](https://github.com/xtool-org/xtool), set up with an Apple ID and the iOS SDK from
+  Xcode 27.3
+- An iPhone on iOS 17 or later, with Developer Mode on. The test phone is an iPhone 12.
+
+## Test
+
+The logic in `HoloCore` is tested on Linux, without a phone:
+
+```bash
+(cd HoloCore && swift test)
+```
+
+## Build and install
+
+Run these from the repository root:
+
+```bash
+export APPIMAGE_EXTRACT_AND_RUN=1   # lets xtool's AppImage run without FUSE
+xtool dev build                     # build only
+xtool dev                           # build and install on the connected iPhone
+```
+
+In WSL, connect the iPhone first, from PowerShell. `usbipd list` shows its bus ID:
+
+```powershell
+usbipd attach --wsl --busid <busid>
+```
+
+Apps signed with a free Apple ID stop opening after 7 days. Run `xtool dev` again to renew them.
+
+## Layout
+
+- `Sources/Holo/`: the app, which holds everything that needs the phone
+- `HoloCore/`: plain logic with no Apple frameworks, in its own Swift package
