@@ -31,6 +31,9 @@ The logic in `HoloCore` is tested on Linux, without a phone:
 (cd HoloCore && swift test)
 ```
 
+GitHub runs these tests on every pull request and builds the app on a Mac, without signing it
+([`checks.yml`](.github/workflows/checks.yml)).
+
 ## Build and install
 
 Run these from the repository root:

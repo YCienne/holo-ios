@@ -18,9 +18,10 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 - [x] 2. Add the WebRTC library, create a peer connection when the app opens, and show on screen that it worked. This proves the library builds, installs and runs through xtool. If it doesn't, stop and tell me before trying another library. (review)
 - [x] 3. `HoloCore`: every signalling and control message in the Holo protocol, with validation and tests, carried over from the web app.
 - [x] 4. `Connection`: join a room by its code over WebSocket, with a clear message for a wrong code, a full room and a server that is still waking up.
-- [x] 5. `Connection`: fetch the ICE settings, answer the web app's offer, exchange ICE candidates, and play the other person's voice. (review)
-- [ ] 6. `Connection`: receive both data channels. Send `hologram: off` when `control` opens, because this app doesn't send movement yet, and `bye` when I hang up. Show how many movement messages arrive each second. (review)
-- [ ] 7. GitHub Actions: run the `HoloCore` tests on every pull request, and build the app on a macOS runner.
+- [ ] 5. GitHub Actions: run the `HoloCore` tests on every pull request, and build the app on a macOS runner.
+- [ ] 6. Claude code review on pull requests, with the same workflow files as the web app. Claude can comment, but can't edit or push.
+- [x] 7. `Connection`: fetch the ICE settings, answer the web app's offer, exchange ICE candidates, and play the other person's voice. (review)
+- [ ] 8. `Connection`: receive both data channels. Send `hologram: off` when `control` opens, because this app doesn't send movement yet, and `bye` when I hang up. Show how many movement messages arrive each second. (review)
 
 ## Phase 2: See them in my room
 Gate: The person on the PC stands life-size on my floor and moves with them
