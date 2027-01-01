@@ -35,7 +35,7 @@ struct JoinView: View {
             }
 
             HStack(spacing: 8) {
-                if session.state == .connecting || session.state == .wakingServer {
+                if isBusy {
                     ProgressView()
                 }
                 Text(message)
@@ -45,6 +45,10 @@ struct JoinView: View {
         }
         .controlSize(.large)
         .padding()
+        // A locked phone drops the call, and listening involves no touches.
+        .onChange(of: session.state.isActive) { _, isActive in
+            UIApplication.shared.isIdleTimerDisabled = isActive
+        }
     }
 
     private func join() {
@@ -57,6 +61,13 @@ struct JoinView: View {
         session.join(room)
     }
 
+    private var isBusy: Bool {
+        switch session.state {
+        case .connecting, .wakingServer, .peerHere, .interrupted: true
+        case .idle, .waitingForPeer, .inCall, .failed: false
+        }
+    }
+
     private var message: String {
         if codeIsInvalid { return "Room codes have 6 letters and numbers, without 0, O, 1, I or L." }
         return switch session.state {
@@ -64,11 +75,15 @@ struct JoinView: View {
         case .connecting: "Connecting…"
         case .wakingServer: "The server is waking up. This can take about a minute."
         case .waitingForPeer: "Waiting for the other person"
-        case .peerHere: "The other person is here"
+        case .peerHere: "The other person is here. Connecting the call…"
+        case .inCall: "You're connected. You can hear them, but they can't hear you yet."
+        case .interrupted: "The connection dropped. Trying to get it back…"
         case .failed(.roomNotFound): "There's no room with this code. Check it, or ask for a new one."
         case .failed(.roomFull): "This room already has two people in it."
         case .failed(.serverUnreachable): "Can't reach the server. Check your connection and try again."
         case .failed(.connectionLost): "The connection to the server was lost. Try joining again."
+        case .failed(.callNotConnected): "The call couldn't connect. Try joining again."
+        case .failed(.callLost): "The call was lost. Try joining again."
         case .failed(.rejected): "The server couldn't let you in. Try again."
         }
     }

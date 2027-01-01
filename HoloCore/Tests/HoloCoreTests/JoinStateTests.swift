@@ -56,6 +56,37 @@ struct JoinStateTests {
         #expect(state(after: .started, .joinSent, .closed) == .failed(.connectionLost))
     }
 
+    @Test("Connects the call, and recovers from a short drop")
+    func connectsCall() {
+        let offer = JoinEvent.message(.offer(sdp: "v=0"))
+        #expect(state(after: .started, .joinSent, offer, .peerConnection(.connected)) == .inCall)
+        #expect(state(after: .started, .joinSent, offer, .peerConnection(.disconnected)) == .peerHere)
+        #expect(state(after: .started, .joinSent, offer, .peerConnection(.connected), .peerConnection(.disconnected)) == .interrupted)
+        #expect(state(after: .started, .joinSent, offer, .peerConnection(.connected), .peerConnection(.disconnected), .peerConnection(.connected)) == .inCall)
+    }
+
+    @Test("Tells a call that never connected from one that was lost")
+    func callFails() {
+        let offer = JoinEvent.message(.offer(sdp: "v=0"))
+        #expect(state(after: .started, .joinSent, offer, .peerConnection(.failed)) == .failed(.callNotConnected))
+        #expect(state(after: .started, .joinSent, offer, .peerConnection(.connected), .peerConnection(.failed)) == .failed(.callLost))
+        #expect(state(after: .started, .joinSent, offer, .message(.peerLeft), .peerConnection(.failed)) == .waitingForPeer)
+    }
+
+    @Test("A call carries on without the server", arguments: [
+        JoinEvent.closed,
+        .message(.peerLeft),
+        .message(.error(code: "invalid-message", message: "")),
+    ])
+    func callOutlivesServer(event: JoinEvent) {
+        #expect(state(after: .started, .joinSent, .message(.peerJoined), .peerConnection(.connected), event) == .inCall)
+    }
+
+    @Test("Sets up the call again when the other person rejoins")
+    func peerRejoins() {
+        #expect(state(after: .started, .joinSent, .message(.peerJoined), .peerConnection(.connected), .message(.peerJoined)) == .peerHere)
+    }
+
     @Test("Ignores late events after leaving, and can start again")
     func leaves() {
         #expect(state(after: .started, .joinSent, .left, .message(.peerJoined), .closed) == .idle)
