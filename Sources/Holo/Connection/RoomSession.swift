@@ -3,7 +3,7 @@ import HoloCore
 import Observation
 import os
 
-/// Joins a room and stays in it until we leave.
+/// Joins a room, sets up the call, and stays until we leave.
 @MainActor
 @Observable
 final class RoomSession {
@@ -13,8 +13,11 @@ final class RoomSession {
 
     @ObservationIgnored private let server = SignallingServer()
     @ObservationIgnored private var client: SignallingClient?
+    @ObservationIgnored private var iceServers: [IceServer] = []
+    @ObservationIgnored private var peerConnection: PeerConnection?
     @ObservationIgnored private var attempt: Task<Void, Never>?
     @ObservationIgnored private var slowNotice: Task<Void, Never>?
+    @ObservationIgnored private var peerEvents: Task<Void, Never>?
     /// Who we are in the room we last tried. Trying the same room again keeps
     /// the ID, so the server gives us back our place instead of calling the
     /// room full while it still holds our dropped connection.
@@ -46,6 +49,14 @@ final class RoomSession {
         slowNotice = nil
         client?.close()
         client = nil
+        closePeerConnection()
+    }
+
+    private func closePeerConnection() {
+        peerEvents?.cancel()
+        peerEvents = nil
+        peerConnection?.close()
+        peerConnection = nil
     }
 
     private func run(_ room: RoomCode, as clientID: UUID) async {
@@ -53,6 +64,10 @@ final class RoomSession {
             try await server.wake()
             try Task.checkCancellation()
             slowNotice?.cancel() // It's awake, so any wait from here isn't that.
+
+            // Before joining, because an offer can arrive straight after.
+            iceServers = try await server.iceServers()
+            try Task.checkCancellation()
 
             let client = try SignallingClient(server: server, room: room)
             self.client = client
@@ -65,7 +80,11 @@ final class RoomSession {
 
             while state.isActive {
                 let message = try await client.nextMessage()
+                try Task.checkCancellation()
                 handle(.message(message))
+                // One message at a time: a candidate must not overtake the
+                // offer it belongs to.
+                await respond(to: message, over: client)
             }
         } catch {
             log(error, while: "connecting or listening")
@@ -84,18 +103,90 @@ final class RoomSession {
         }
     }
 
-    /// Logs only the kind of error: the full one includes the room's address.
+    // MARK: Setting up the call
+
+    private func respond(to message: ServerMessage, over client: SignallingClient) async {
+        do {
+            switch message {
+            case .offer(let sdp):
+                let connection = try replacePeerConnection()
+                let answer = try await connection.createAnswer(to: sdp)
+                try Task.checkCancellation()
+                try await client.send(.answer(sdp: answer))
+                try Task.checkCancellation()
+                listen(to: connection, over: client)
+            case .peerJoined:
+                // Whoever was in the room first makes the offer.
+                let connection = try replacePeerConnection()
+                let offer = try await connection.createOffer()
+                try Task.checkCancellation()
+                try await client.send(.offer(sdp: offer))
+                try Task.checkCancellation()
+                listen(to: connection, over: client)
+            case .answer(let sdp):
+                try await peerConnection?.accept(answer: sdp)
+            case .iceCandidate(let candidate):
+                try await peerConnection?.add(candidate)
+            case .peerLeft:
+                // A half-made connection is no use to whoever comes next.
+                if state == .waitingForPeer { closePeerConnection() }
+            case .roomFull, .error:
+                break
+            }
+        } catch {
+            log(error, while: "setting up the call")
+            switch message {
+            case .offer, .peerJoined, .answer: handle(.peerConnection(.failed))
+            default: break // The call can still connect without one candidate.
+            }
+        }
+    }
+
+    /// A connection that has been through an offer can't be used for another.
+    private func replacePeerConnection() throws -> PeerConnection {
+        closePeerConnection()
+        let connection = try PeerConnection(iceServers: iceServers)
+        peerConnection = connection
+        return connection
+    }
+
+    /// Call once our offer or answer has been sent. Until then our candidates
+    /// wait in the stream, because the other side couldn't use them yet.
+    private func listen(to connection: PeerConnection, over client: SignallingClient) {
+        peerEvents = Task {
+            for await event in connection.events {
+                guard !Task.isCancelled else { return }
+                switch event {
+                case .state(let state):
+                    handle(.peerConnection(state))
+                case .candidate(let candidate):
+                    do {
+                        try await client.send(.iceCandidate(candidate))
+                    } catch {
+                        log(error, while: "sending a candidate")
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Events
+
+    /// Ignores events from an attempt that has been replaced or left.
+    private func handle(_ event: JoinEvent) {
+        guard !Task.isCancelled else { return }
+        state.handle(event)
+        // Nothing may keep running, or playing, once the attempt has failed.
+        if !state.isActive { stop() }
+    }
+
+    /// Logs only the kind of error: the full one can include the room's
+    /// address or the other person's.
     private func log(_ error: any Error, while action: String) {
         guard !Task.isCancelled else { return } // We ended it ourselves.
         let error = error as NSError
         Logger.signalling.error(
             "Failed while \(action, privacy: .public): \(error.domain, privacy: .public) \(error.code)"
         )
-    }
-
-    /// Ignores events from an attempt that has been replaced or left.
-    private func handle(_ event: JoinEvent) {
-        guard !Task.isCancelled else { return }
-        state.handle(event)
     }
 }

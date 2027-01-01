@@ -1,38 +1,55 @@
 import Foundation
+import HoloCore
 import WebRTC
 
 /// Wraps WebRTC's peer connection, so the rest of the app never imports WebRTC.
 @MainActor
 final class PeerConnection {
-    enum Failure: LocalizedError {
-        case notCreated
-        case channelNotCreated(String)
-        case noOffer(String)
-
-        var errorDescription: String? {
-            switch self {
-            case .notCreated: "The peer connection could not be created."
-            case .channelNotCreated(let label): "The \(label) channel could not be created."
-            case .noOffer(let reason): "No offer was created: \(reason)"
-            }
-        }
+    enum Event: Sendable {
+        /// A way to reach this phone, to pass on to the other side.
+        case candidate(IceCandidate)
+        case state(PeerConnectionState)
     }
+
+    enum Failure: Error {
+        case notCreated
+        case channelNotCreated
+        case noDescription
+    }
+
+    /// What happens on the connection, in order. Events wait here until
+    /// someone reads them, and the stream ends when the connection closes.
+    let events: AsyncStream<Event>
 
     private let factory: RTCPeerConnectionFactory
     private let connection: RTCPeerConnection
+    // WebRTC only keeps a weak reference to its delegate.
+    private let observer: Observer
     private var channels: [RTCDataChannel] = []
 
-    init() throws {
+    init(iceServers: [IceServer]) throws {
         let configuration = RTCConfiguration()
         configuration.sdpSemantics = .unifiedPlan // The format browsers use.
+        configuration.iceServers = iceServers.map {
+            RTCIceServer(urlStrings: $0.urls, username: $0.username, credential: $0.credential)
+        }
 
-        let factory = RTCPeerConnectionFactory()
+        let (events, continuation) = AsyncStream.makeStream(of: Event.self)
+        let observer = Observer(continuation)
+        // No video encoder or decoder: Holo never sends or shows a video.
+        let factory = RTCPeerConnectionFactory(
+            encoderFactory: nil,
+            decoderFactory: nil,
+            audioDevice: PlaybackAudioDevice()
+        )
         guard let connection = factory.peerConnection(
             with: configuration,
             constraints: Self.noConstraints,
-            delegate: nil
+            delegate: observer
         ) else { throw Failure.notCreated }
 
+        self.events = events
+        self.observer = observer
         self.factory = factory
         self.connection = connection
     }
@@ -41,6 +58,12 @@ final class PeerConnection {
     ///
     /// The channels come first because an offer only includes what already exists.
     func createOffer() async throws -> String {
+        // We only listen until phase 3. Without this, the offer has no audio at
+        // all and the other person's voice couldn't arrive.
+        let listenOnly = RTCRtpTransceiverInit()
+        listenOnly.direction = .recvOnly
+        connection.addTransceiver(of: .audio, init: listenOnly)
+
         let movement = RTCDataChannelConfiguration()
         // A late movement frame is worthless, so never wait for it or resend it.
         movement.isOrdered = false
@@ -51,29 +74,43 @@ final class PeerConnection {
         control.isOrdered = true
         try addChannel("control", control)
 
-        return try await withCheckedThrowingContinuation { continuation in
-            // WebRTC calls back on its own thread. Without `@Sendable`, Swift
-            // would treat this closure as main-actor code and crash there.
-            connection.offer(for: Self.noConstraints) { @Sendable description, error in
-                if let description {
-                    continuation.resume(returning: description.sdp)
-                } else {
-                    let reason = error?.localizedDescription ?? "no reason given"
-                    continuation.resume(throwing: Failure.noOffer(reason))
-                }
-            }
-        }
+        let offer = try await description { connection.offer(for: Self.noConstraints, completionHandler: $0) }
+        try await apply { connection.setLocalDescription(RTCSessionDescription(type: .offer, sdp: offer), completionHandler: $0) }
+        return offer
+    }
+
+    func createAnswer(to offer: String) async throws -> String {
+        try await apply { connection.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: offer), completionHandler: $0) }
+        let answer = try await description { connection.answer(for: Self.noConstraints, completionHandler: $0) }
+        try await apply { connection.setLocalDescription(RTCSessionDescription(type: .answer, sdp: answer), completionHandler: $0) }
+        return answer
+    }
+
+    func accept(answer: String) async throws {
+        try await apply { connection.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer), completionHandler: $0) }
+    }
+
+    func add(_ candidate: IceCandidate) async throws {
+        // Empty marks the end of the list, and isn't a place to connect to.
+        guard !candidate.candidate.isEmpty else { return }
+        let candidate = RTCIceCandidate(
+            sdp: candidate.candidate,
+            sdpMLineIndex: Int32(candidate.sdpMLineIndex ?? 0),
+            sdpMid: candidate.sdpMid
+        )
+        try await apply { connection.add(candidate, completionHandler: $0) }
     }
 
     func close() {
         for channel in channels { channel.close() }
         channels = []
         connection.close()
+        observer.finish()
     }
 
     private func addChannel(_ label: String, _ configuration: RTCDataChannelConfiguration) throws {
         guard let channel = connection.dataChannel(forLabel: label, configuration: configuration) else {
-            throw Failure.channelNotCreated(label)
+            throw Failure.channelNotCreated
         }
         channels.append(channel)
     }
@@ -81,4 +118,74 @@ final class PeerConnection {
     private static var noConstraints: RTCMediaConstraints {
         RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
     }
+
+    // WebRTC calls back on its own threads. Without `@Sendable`, Swift would
+    // treat these closures as main-actor code and crash there.
+
+    private func description(
+        _ start: (@escaping @Sendable (RTCSessionDescription?, (any Error)?) -> Void) -> Void
+    ) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            start { description, error in
+                if let description {
+                    continuation.resume(returning: description.sdp)
+                } else {
+                    continuation.resume(throwing: error ?? Failure.noDescription)
+                }
+            }
+        }
+    }
+
+    private func apply(_ start: (@escaping @Sendable ((any Error)?) -> Void) -> Void) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            start { error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+}
+
+/// Passes WebRTC's callbacks, which arrive on its own thread, to the stream.
+private final class Observer: NSObject, RTCPeerConnectionDelegate, Sendable {
+    private let continuation: AsyncStream<PeerConnection.Event>.Continuation
+
+    init(_ continuation: AsyncStream<PeerConnection.Event>.Continuation) {
+        self.continuation = continuation
+    }
+
+    func finish() {
+        continuation.finish()
+    }
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+        continuation.yield(.candidate(IceCandidate(
+            candidate: candidate.sdp,
+            sdpMid: candidate.sdpMid,
+            sdpMLineIndex: UInt16(exactly: candidate.sdpMLineIndex)
+        )))
+    }
+
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCPeerConnectionState) {
+        switch newState {
+        case .connected: continuation.yield(.state(.connected))
+        case .disconnected: continuation.yield(.state(.disconnected))
+        case .failed: continuation.yield(.state(.failed))
+        case .new, .connecting, .closed: break
+        @unknown default: break
+        }
+    }
+
+    // Required by the protocol, but not needed here.
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+    func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
 }

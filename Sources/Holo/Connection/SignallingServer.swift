@@ -1,5 +1,6 @@
 import Foundation
 import HoloCore
+import os
 
 /// The existing Holo server: where it is, and how to wake it.
 struct SignallingServer {
@@ -39,6 +40,21 @@ struct SignallingServer {
             }
             guard ContinuousClock.now + Self.retryDelay < deadline else { throw URLError(.timedOut) }
             try await Task.sleep(for: Self.retryDelay)
+        }
+    }
+
+    /// The servers that help the two devices reach each other.
+    func iceServers() async throws -> [IceServer] {
+        let url = try Self.url(scheme: "https", path: "/ice-config")
+        do {
+            let (data, _) = try await urlSession.data(for: URLRequest(url: url, timeoutInterval: 10))
+            return try IceServer.list(from: data)
+        } catch {
+            try Task.checkCancellation()
+            // Most calls connect without our relay, so carry on. Don't log the
+            // error itself, because the response holds a login.
+            Logger.signalling.warning("Couldn't read the ICE settings: using the public STUN server")
+            return IceServer.fallback
         }
     }
 
