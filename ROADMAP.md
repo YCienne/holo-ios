@@ -64,7 +64,7 @@ Gate: A call survives a bad network, and I'd show it to someone
 Approved: no
 Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev build`
 
-- [ ] 1. Reconnect a dropped call for about 30 seconds, from either side.
+- [ ] 1. Reconnect a dropped call for about 30 seconds, from either side. Don't send the new connection candidates that belong to the old one. Act on the end of the other side's candidates, with a time limit on connecting, because WebRTC 159 has no signal for it and can wait forever.
 - [ ] 2. The weak network steps: Normal, Reduced and Frozen, matching the web app.
 - [ ] 3. Start a call from the iPhone and share its link.
 - [ ] 4. Compare the points figure with a VRM avatar on the iPhone and choose one. (review)

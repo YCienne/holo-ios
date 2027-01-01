@@ -38,4 +38,17 @@ struct IceServerTests {
             #expect(throws: DecodingError.self) { try list(#"{"iceServers":[{"urls":["\#(url)"]\#(login)}]}"#) }
         }
     }
+
+    // MARK: Added here
+
+    @Test("Refuses a list with no usable server", arguments: [#"{"iceServers":[]}"#, #"{"iceServers":[{"urls":[]}]}"#])
+    func refusesEmptyList(json: String) {
+        #expect(throws: (any Error).self) { try list(json) }
+    }
+
+    @Test("Keeps a relay listed next to a server without addresses")
+    func skipsServerWithoutAddresses() throws {
+        let json = #"{"iceServers":[{"urls":[]},{"urls":["turn:b.example.com"],"username":"u","credential":"c"}]}"#
+        #expect(try list(json) == [IceServer(urls: ["turn:b.example.com"], username: "u", credential: "c")])
+    }
 }

@@ -8,9 +8,9 @@ import os
 /// WebRTC's own audio always prepares the microphone, even to only listen, and
 /// iOS closes an app that does that without asking for permission.
 ///
-/// `@unchecked Sendable`: WebRTC calls this from a single thread of its own, and
-/// notifications are sent to that same thread, so nothing is used from two
-/// threads at once. The sound itself only reads `VoiceSource`, which never changes.
+/// `@unchecked Sendable`: WebRTC calls this from a single thread of its own.
+/// Notifications arrive on other threads, and only touch `resumeTarget`, which
+/// has a lock. The sound itself only reads `VoiceSource`, which never changes.
 final class PlaybackAudioDevice: NSObject, RTCAudioDevice, @unchecked Sendable {
     /// What we ask WebRTC for. The audio unit converts it to whatever the
     /// loudspeaker or headphones use, so plugging them in changes nothing here.
@@ -42,6 +42,8 @@ final class PlaybackAudioDevice: NSObject, RTCAudioDevice, @unchecked Sendable {
     private var source: VoiceSource?
     private var audioUnit: AudioUnit?
     private var interruptions: (any NSObjectProtocol)?
+    /// How a notification reaches WebRTC's thread. Set only while playing.
+    private let resumeTarget = OSAllocatedUnfairLock<(any RTCAudioDeviceDelegate)?>(uncheckedState: nil)
 
     // MARK: Starting and stopping, all called by WebRTC
 
@@ -87,12 +89,13 @@ final class PlaybackAudioDevice: NSObject, RTCAudioDevice, @unchecked Sendable {
             return false
         }
         isPlaying = true
+        resumeTarget.withLockUnchecked { $0 = delegate }
         interruptions = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
         ) { [weak self] notification in
             let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard type == AVAudioSession.InterruptionType.ended.rawValue else { return }
-            self?.resumeAfterInterruption()
+            self?.interruptionEnded()
         }
         return true
     }
@@ -100,6 +103,9 @@ final class PlaybackAudioDevice: NSObject, RTCAudioDevice, @unchecked Sendable {
     func stopPlayout() -> Bool {
         if let interruptions { NotificationCenter.default.removeObserver(interruptions) }
         interruptions = nil
+        // Removing the observer doesn't wait for a notification that is already
+        // being handled. This does, and WebRTC's thread can go away after we return.
+        resumeTarget.withLockUnchecked { $0 = nil }
 
         if let audioUnit {
             // Waits for a callback that is still running, so `source` is free after this.
@@ -131,18 +137,23 @@ final class PlaybackAudioDevice: NSObject, RTCAudioDevice, @unchecked Sendable {
         try Self.check("start", AudioOutputUnitStart(audioUnit))
     }
 
+    /// Called on whatever thread iOS uses for the notification, so it only
+    /// passes the news on to WebRTC's thread.
+    private func interruptionEnded() {
+        resumeTarget.withLockUnchecked { target in
+            target?.dispatchAsync { [weak self] in self?.resumeAudio() }
+        }
+    }
+
     /// iOS stops our sound for a phone call or an alarm, and leaves it to us to
     /// start it again.
-    private func resumeAfterInterruption() {
-        // Back to WebRTC's thread, where everything else here runs.
-        delegate?.dispatchAsync { [weak self] in
-            guard let self, isPlaying else { return }
-            delegate?.notifyAudioOutputInterrupted() // The sound may use a new thread now.
-            do {
-                try startAudio()
-            } catch {
-                log(error)
-            }
+    private func resumeAudio() {
+        guard isPlaying else { return } // The call ended in the meantime.
+        delegate?.notifyAudioOutputInterrupted() // The sound may use a new thread now.
+        do {
+            try startAudio()
+        } catch {
+            log(error)
         }
     }
 

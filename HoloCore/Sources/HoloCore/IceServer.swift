@@ -22,9 +22,17 @@ public struct IceServer: Equatable, Sendable {
         let iceServers: [IceServer]
     }
 
-    /// Checks the server's `/ice-config` response.
+    private struct NoServers: Error {}
+
+    /// Checks the server's `/ice-config` response. Throws if it holds no
+    /// server we can use, so that the caller falls back.
     public static func list(from data: Data) throws -> [IceServer] {
-        try JSONDecoder().decode(Response.self, from: data).iceServers
+        // Skip a server without addresses instead of refusing them all, which
+        // would lose a relay listed next to it.
+        let servers = try JSONDecoder().decode(Response.self, from: data).iceServers
+            .filter { !$0.urls.isEmpty }
+        guard !servers.isEmpty else { throw NoServers() }
+        return servers
     }
 }
 
