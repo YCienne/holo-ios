@@ -8,8 +8,8 @@ Camera video never leaves the phone: only movement data and voice are sent, and 
 
 ## Status
 
-Early development. The app opens to a start screen that checks WebRTC can start. It can't join a
-call yet. Phases, gates and tasks are in [`ROADMAP.md`](ROADMAP.md).
+Early development. The app can join a room by its code and see whether the other person is there.
+It can't connect the call yet. Phases, gates and tasks are in [`ROADMAP.md`](ROADMAP.md).
 
 ## What you need
 

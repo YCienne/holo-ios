@@ -8,14 +8,12 @@ final class PeerConnection {
         case notCreated
         case channelNotCreated(String)
         case noOffer(String)
-        case unexpectedOffer
 
         var errorDescription: String? {
             switch self {
             case .notCreated: "The peer connection could not be created."
             case .channelNotCreated(let label): "The \(label) channel could not be created."
             case .noOffer(let reason): "No offer was created: \(reason)"
-            case .unexpectedOffer: "The offer should contain data channels and no video."
             }
         }
     }
@@ -82,19 +80,5 @@ final class PeerConnection {
 
     private static var noConstraints: RTCMediaConstraints {
         RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-    }
-}
-
-extension PeerConnection {
-    /// Proves that WebRTC runs on this phone. The offer is never applied or
-    /// sent, so this doesn't use the network.
-    static func check() async throws {
-        let peerConnection = try PeerConnection()
-        defer { peerConnection.close() }
-
-        let offer = try await peerConnection.createOffer()
-        guard offer.contains("m=application"), !offer.contains("m=video") else {
-            throw Failure.unexpectedOffer
-        }
     }
 }
