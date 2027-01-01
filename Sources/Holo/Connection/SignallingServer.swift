@@ -6,6 +6,7 @@ struct SignallingServer {
     private static let host = "holo-signalling.onrender.com"
     /// Waking takes about a minute, so allow some more than that.
     private static let wakeLimit = Duration.seconds(90)
+    private static let requestLimit = Duration.seconds(30)
     private static let retryDelay = Duration.seconds(1)
 
     private struct Health: Decodable {
@@ -22,8 +23,12 @@ struct SignallingServer {
         let deadline = ContinuousClock.now + Self.wakeLimit
 
         while true {
+            // The last request mustn't run past the deadline, but a timeout of
+            // zero or less wouldn't be a limit at all.
+            let limit = max(.seconds(1), min(Self.requestLimit, deadline - ContinuousClock.now))
             do {
-                let (data, _) = try await urlSession.data(for: URLRequest(url: url, timeoutInterval: 30))
+                let request = URLRequest(url: url, timeoutInterval: limit / .seconds(1))
+                let (data, _) = try await urlSession.data(for: request)
                 // Render can answer with a page of its own while the server
                 // starts, so check that it really is ours.
                 if try JSONDecoder().decode(Health.self, from: data).status == "ok" { return }

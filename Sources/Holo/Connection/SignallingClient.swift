@@ -2,15 +2,22 @@ import Foundation
 import HoloCore
 import os
 
+extension Logger {
+    static let signalling = Logger(subsystem: "io.github.ycienne.holo", category: "signalling")
+}
+
 /// One WebSocket connection to the signalling server.
 @MainActor
 final class SignallingClient {
-    private static let logger = Logger(subsystem: "io.github.ycienne.holo", category: "signalling")
+    /// The server accepts 16 KiB messages, counted in characters, which can
+    /// take up to 4 bytes each. Anything bigger is refused.
+    private static let maximumMessageSize = 64 * 1024
 
     private let socket: URLSessionWebSocketTask
 
     init(server: SignallingServer, room: RoomCode) throws {
         socket = try server.webSocketTask(for: room)
+        socket.maximumMessageSize = Self.maximumMessageSize
         socket.resume()
     }
 
@@ -23,14 +30,14 @@ final class SignallingClient {
     func nextMessage() async throws -> ServerMessage {
         while true {
             guard case .string(let text) = try await socket.receive() else {
-                Self.logger.warning("Dropped a server message: not text")
+                Logger.signalling.warning("Dropped a server message: not text")
                 continue
             }
             do {
                 return try ServerMessage(parsing: text)
             } catch {
                 // Safe to show in full: the reason never holds an address.
-                Self.logger.warning("Dropped a server message: \(error.description, privacy: .public)")
+                Logger.signalling.warning("Dropped a server message: \(error.description, privacy: .public)")
             }
         }
     }

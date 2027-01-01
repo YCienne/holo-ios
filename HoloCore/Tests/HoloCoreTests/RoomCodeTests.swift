@@ -10,6 +10,7 @@ struct RoomCodeTests {
 
     @Test("Refuses anything that can't be a code", arguments: [
         "", "AB3XQ", "AB3XQZZ", "AB0XQZ", "ABOXQZ", "AB1XQZ", "ABIXQZ", "ABLXQZ", "AB-XQZ", "ÀB3XQZ", "../../",
+        "AB3Xß", "AB3Xﬀ",
     ])
     func refuses(typed: String) {
         #expect(RoomCode(typed) == nil)

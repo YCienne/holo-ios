@@ -9,7 +9,11 @@ public struct RoomCode: Equatable, Sendable {
     /// Accepts what people type: small letters and stray spaces are fine. The
     /// server only knows the capitals.
     public init?(_ typed: String) {
-        let text = typed.filter { !$0.isWhitespace }.uppercased()
+        let typed = typed.filter { !$0.isWhitespace }
+        // Some letters become two capitals, such as ß to SS, which could turn
+        // a mistyped code into someone else's.
+        guard typed.allSatisfy(\.isASCII) else { return nil }
+        let text = typed.uppercased()
         guard text.count == Self.length, text.allSatisfy(Self.alphabet.contains) else { return nil }
         self.text = text
     }
