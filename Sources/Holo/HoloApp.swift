@@ -4,7 +4,7 @@ import SwiftUI
 struct HoloApp: App {
     var body: some Scene {
         WindowGroup {
-            StartView()
+            JoinView()
         }
     }
 }
