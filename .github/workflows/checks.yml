@@ -1,0 +1,66 @@
+name: Checks
+
+# The same checks as the `Check:` lines in ROADMAP.md. Trying the app on the
+# iPhone stays a job for a person.
+on:
+  pull_request:
+  push:
+    branches: [main, phase-*]
+
+permissions:
+  contents: read
+
+# A new push makes the run for the previous one pointless.
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: HoloCore tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: swift:6.4.4 # keep in step with the Swift used in WSL
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: swift test
+        working-directory: HoloCore
+
+  app:
+    name: iOS app
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      # Named in full because this image's default is an older Xcode 27.
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      # Keep in step with the xtool used in WSL. The checksum is the one GitHub
+      # lists for this release's xtool.app.zip.
+      XTOOL_VERSION: 1.27.0
+      XTOOL_SHA256: cdb817bb7cb68dc625c077373ade66ba9e8b19bf42c511d82494a67de12091b3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Show the versions
+        run: |
+          xcodebuild -version
+          swift --version
+          xcrun --sdk iphoneos --show-sdk-version
+      - name: Install xtool
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 --output xtool.app.zip \
+            "https://github.com/xtool-org/xtool/releases/download/$XTOOL_VERSION/xtool.app.zip"
+          echo "$XTOOL_SHA256  xtool.app.zip" | shasum -a 256 --check
+          ditto -x -k xtool.app.zip .
+          echo "$PWD/xtool.app/Contents/Resources/bin" >> "$GITHUB_PATH"
+      # Not signed: signing needs an Apple account, which never belongs here.
+      - name: Build the app
+        run: xtool dev build
+      - name: Check what was built
+        run: |
+          plutil -extract CFBundleIdentifier raw xtool/Holo.app/Info.plist | grep -x io.github.ycienne.holo
+          lipo -archs xtool/Holo.app/Holo | grep -x arm64
+          test -f xtool/Holo.app/Frameworks/WebRTC.framework/WebRTC
