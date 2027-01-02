@@ -34,7 +34,16 @@ final class SampleMovement {
     @ObservationIgnored private var last = PoseFrame.resting
 
     func frame(at now: Double) -> PoseFrame {
-        guard isMoving else { return last }
+        if isMoving { last = moving(at: now) }
+        guard !hasLegs else { return last }
+        var frame = last
+        for name in [JointName.leftHip, .rightHip, .leftKnee, .rightKnee, .leftAnkle, .rightAnkle] {
+            frame.joints[name] = nil
+        }
+        return frame
+    }
+
+    private func moving(at now: Double) -> PoseFrame {
         let seconds = now / 1000
         func wave(every period: Double) -> Float { Float(sin(seconds / period * 2 * .pi)) }
 
@@ -50,12 +59,6 @@ final class SampleMovement {
         ]
         frame.joints[.leftElbow]?.position = SIMD3(0.4, 0.4, 0.1)
         frame.joints[.leftWrist]?.position = SIMD3(0.45 + 0.1 * wave(every: 1.2), 0.65, 0.15)
-        if !hasLegs {
-            for name in [JointName.leftHip, .rightHip, .leftKnee, .rightKnee, .leftAnkle, .rightAnkle] {
-                frame.joints[name] = nil
-            }
-        }
-        last = frame
         return frame
     }
 }

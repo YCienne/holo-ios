@@ -33,6 +33,10 @@ struct FigureAnimatorTests {
         return pose
     }
 
+    private func distance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
+        ((a - b) * (a - b)).sum().squareRoot()
+    }
+
     /// Everything drawn clearly enough to see.
     private func visibleHeights(_ pose: FigurePose, over opacity: Float = 0.5) -> [Float] {
         pose.dots.filter { $0.opacity > opacity }.map(\.position.y)
@@ -107,13 +111,14 @@ struct FigureAnimatorTests {
         var animator = FigureAnimator()
         _ = settle(&animator, frame())
         let wrist = 4 // In the order of JointName, without the nose.
-        #expect(animator.update(with: frame(200), at: 2000).dots[wrist].opacity > 0.99)
+        let shown = animator.update(with: frame(200), at: 2000).dots[wrist]
+        #expect(shown.opacity > 0.99)
 
         var hidden = frame()
         hidden.joints[.leftWrist] = Joint(position: SIMD3(5, 5, 5), visibility: 0.4)
         var pose = settle(&animator, hidden, from: 2000)
         #expect(pose.dots[wrist].opacity < 0.01)
-        #expect(pose.dots[wrist].position.x < 1)
+        #expect(distance(pose.dots[wrist].position, shown.position) < 0.001)
 
         var back = frame(900)
         back.joints[.leftWrist] = Joint(position: SIMD3(0.5, 0.5, 0), visibility: 1)
@@ -161,8 +166,9 @@ struct FigureAnimatorTests {
         let leans = poses.map(\.head.position.z)
         #expect((leans.max() ?? 0) - (leans.min() ?? 0) > 0.01)
         // The feet don't move.
-        let ankle = FigurePose.dotCount - 1
-        #expect(poses.allSatisfy { abs($0.dots[ankle].position.y - start.dots[ankle].position.y) < 0.001 })
+        for ankle in [FigurePose.dotCount - 2, FigurePose.dotCount - 1] {
+            #expect(poses.allSatisfy { distance($0.dots[ankle].position, start.dots[ankle].position) < 0.001 })
+        }
 
         _ = animator.update(with: frame(2), at: 6001)
         #expect(!animator.isIdle)
