@@ -11,7 +11,7 @@ enum SoftShadow {
     static func make() -> ModelEntity? {
         guard
             let image = picture(),
-            let texture = try? TextureResource.generate(from: image, withName: nil, options: .init(semantic: .color))
+            let texture = try? TextureResource(image: image, withName: nil, options: .init(semantic: .color))
         else { return nil }
         var material = UnlitMaterial()
         material.color = .init(tint: .white, texture: .init(texture))

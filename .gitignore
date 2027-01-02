@@ -29,3 +29,9 @@ xcuserdata/
 Thumbs.db
 .vscode/
 .idea/
+
+# My likeness: the selfie and the character made from it stay on my PC
+/Sources/Holo/Character/*
+!/Sources/Holo/Character/README.md
+*.glb
+*.usdz

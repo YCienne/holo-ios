@@ -5,7 +5,8 @@ import PackageDescription
 let package = Package(
     name: "Holo",
     platforms: [
-        .iOS(.v17),
+        // RealityKit can only move a character's face from iOS 18.
+        .iOS(.v18),
     ],
     products: [
         // xtool builds the app from the package's one library product, and the
@@ -27,6 +28,11 @@ let package = Package(
             dependencies: [
                 "HoloCore",
                 .product(name: "WebRTC", package: "WebRTC"),
+            ],
+            resources: [
+                // The whole folder, because the character in it isn't in Git:
+                // naming a file that isn't there would stop the build.
+                .copy("Character"),
             ]
         ),
     ]
