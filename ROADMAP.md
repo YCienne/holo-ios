@@ -11,7 +11,7 @@ This file holds every phase, its gate and its tasks. Keep the format below, so p
 
 ## Phase 1: Join a call
 Gate: My iPhone joins a call started in the web app, and I hear the person on the PC
-Approved: no
+Approved: yes
 Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev build`
 
 - [x] 1. Set up the repository: the app with xtool, named Holo on the home screen, the `HoloCore` package with one passing test, a `.gitignore` and a `README.md` saying how to build and install.
