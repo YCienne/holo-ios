@@ -110,10 +110,26 @@ struct FramePlaybackTests {
         #expect(abs((playback.wait ?? .nan) - 1000 / 30) < 0.05)
     }
 
+    @Test("Only remembers the newest frames when it is flooded")
+    func flood() {
+        var playback = FramePlayback()
+        // The first 100 took 10 ms, and the 300 after them 50 ms.
+        for seq in 0..<400 {
+            let time = Double(seq)
+            playback.add(frame(seq, capturedAt: time), at: time + (seq < 100 ? 10 : 50))
+        }
+        _ = playback.frame(at: 450)
+        // Against the quickest frame it remembers, a 50 ms one isn't late. Had
+        // it kept the first ones, the wait would be about 40 ms longer.
+        #expect((playback.wait ?? .infinity) < 2)
+    }
+
     @Test("Never moves backwards when updates slow from 30 to 15 a second")
     func slowingDown() {
         let times = every(1000 / 30, until: 3000) + every(1000 / 15, until: 3000).map { $0 + 3000 }
-        #expect(speeds(play(times, until: 6000) { _ in 50 }).allSatisfy { $0 >= 0 })
+        let shown = play(times, until: 6000) { _ in 50 }
+        #expect(!shown.isEmpty)
+        #expect(speeds(shown).allSatisfy { $0 >= 0 })
     }
 
     @Test("Holds the last pose when updates stop, without a new seq, so the idle movement can start")

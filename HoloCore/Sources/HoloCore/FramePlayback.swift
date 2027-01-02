@@ -24,6 +24,9 @@ public struct FramePlayback: Sendable {
     private static let jumpThreshold = 250.0
     /// While nothing is drawn, nothing uses up the frames that keep arriving.
     private static let mostFrames = 60
+    /// Four times what a normal call needs for its history. Without a limit, a
+    /// sender that floods us could slow down every drawn frame.
+    private static let mostArrivals = 240
 
     private struct Arrival {
         let time: Double
@@ -52,7 +55,7 @@ public struct FramePlayback: Sendable {
         }
         let gap = arrivals.isEmpty ? nil : frames.last.map { frame.time - $0.time }
         arrivals.removeAll { now - $0.time >= Self.history }
-        arrivals.append(Arrival(time: now, transit: now - frame.time, gap: gap))
+        arrivals = arrivals.suffix(Self.mostArrivals - 1) + [Arrival(time: now, transit: now - frame.time, gap: gap)]
         frames = frames.suffix(Self.mostFrames - 1) + [frame]
     }
 
