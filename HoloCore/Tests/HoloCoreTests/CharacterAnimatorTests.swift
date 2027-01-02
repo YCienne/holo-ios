@@ -116,6 +116,14 @@ struct CharacterAnimatorTests {
         #expect((leans.max() ?? 0) - (leans.min() ?? 0) > 0.015)
     }
 
+    @Test("Starts in the pose they are in")
+    func startsInPose() {
+        var animator = animator
+        let pose = animator.update(with: frame(head: turned, face: ["jawOpen": 0.7]), at: 5000)
+        #expect(isClose(pose.head, turned))
+        #expect(abs((pose.face["jawOpen"] ?? 0) - 0.7) < 0.001)
+    }
+
     @Test("Stands neutral before anything has arrived")
     func nothingYet() {
         var animator = animator
