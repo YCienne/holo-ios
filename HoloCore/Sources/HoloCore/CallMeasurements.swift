@@ -63,6 +63,8 @@ public struct CallMeasurements: Equatable, Sendable {
     }
 
     private func average(_ values: [Double], _ unit: String) -> String {
+        // Turning a number that isn't finite into an Int would end the app.
+        let values = values.filter(\.isFinite)
         guard !values.isEmpty else { return "unknown" }
         return "\(Int((values.reduce(0, +) / Double(values.count)).rounded()))\(unit)"
     }

@@ -39,4 +39,16 @@ struct CallMeasurementsTests {
         #expect(measurements.report.contains("| Network, one way | unknown |"))
         #expect(measurements.report.contains("| Battery used | unknown |"))
     }
+
+    @Test("Leaves out values that aren't real numbers")
+    func notFinite() {
+        var measurements = CallMeasurements()
+        for network in [Double.nan, .infinity, 12] {
+            measurements.add(CallSample(
+                framesDrawn: 60, movementFrames: 30, network: network, playbackWait: .nan, heat: .normal, battery: nil
+            ))
+        }
+        #expect(measurements.report.contains("| Network, one way | 12 ms |"))
+        #expect(measurements.report.contains("| Playback wait | unknown |"))
+    }
 }
