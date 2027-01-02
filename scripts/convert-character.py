@@ -9,6 +9,7 @@ It writes Sources/Holo/Character/character.usdz, which Git ignores. A second
 path after the GLB writes it somewhere else.
 """
 
+import os
 import pathlib
 import shutil
 import sys
@@ -150,7 +151,13 @@ def convert(source, output):
         # Only a good file replaces the one the app uses.
         report(packed)
         output.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(packed, output)
+        # Copied beside it first, so that a copy that stops halfway harms nothing.
+        copy = output.with_name(f"{output.stem}-{os.getpid()}.usdz")
+        try:
+            shutil.copyfile(packed, copy)
+            os.replace(copy, output)
+        finally:
+            copy.unlink(missing_ok=True)
     print(f"Wrote {output}, {output.stat().st_size / 1e6:.1f} MB")
 
 
@@ -174,6 +181,14 @@ def export(path):
     )
 
 
+# The bones that CharacterModel.swift looks for.
+NEEDED_BONES = {"Spine", "Neck", "Head", "LeftEye", "RightEye"} | {
+    side + part
+    for side in ("Left", "Right")
+    for part in ("Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot")
+}
+
+
 def report(output):
     """Reads the file back, because an export can lose things without an error."""
     stage = Usd.Stage.Open(str(output))
@@ -190,6 +205,9 @@ def report(output):
     print(f"From {min(heights):.2f} to {max(heights):.2f} m high")
     if len(shapes) != 52:
         sys.exit("There should be 52 face shapes")
+    missing = NEEDED_BONES - {bone.split("/")[-1] for bone in bones}
+    if missing:
+        sys.exit(f"Missing bones: {', '.join(sorted(missing))}")
 
 
 arguments = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
