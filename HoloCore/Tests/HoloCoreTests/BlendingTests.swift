@@ -65,7 +65,9 @@ struct BlendingTests {
     func shortWay() {
         // The same quarter turn, written the other way.
         let half = Rotation.blend(Rotation.none, -Self.quarterTurn, 0.5)
-        #expect(isClose(abs(half.y), sin(.pi / 8)))
+        // Both signs reversed would be the same turn, so compare them together.
+        #expect(isClose(half.y * (half.w < 0 ? -1 : 1), sin(.pi / 8)))
+        #expect(isClose(abs(half.w), cos(.pi / 8)))
     }
 
     @Test("Treats something that isn't a rotation as no rotation")
