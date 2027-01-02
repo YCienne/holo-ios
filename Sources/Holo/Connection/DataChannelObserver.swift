@@ -18,9 +18,11 @@ final class DataChannelObserver: NSObject, RTCDataChannelDelegate, Sendable {
 
     private let channels = OSAllocatedUnfairLock(uncheckedState: Channels())
     private let continuation: AsyncStream<PeerConnection.Event>.Continuation
+    private let movement: MovementFeed
 
-    init(_ continuation: AsyncStream<PeerConnection.Event>.Continuation) {
+    init(_ continuation: AsyncStream<PeerConnection.Event>.Continuation, movement: MovementFeed) {
         self.continuation = continuation
+        self.movement = movement
     }
 
     /// Call as soon as a channel exists: one doesn't keep messages for a
@@ -86,12 +88,13 @@ final class DataChannelObserver: NSObject, RTCDataChannelDelegate, Sendable {
     func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         // Every message in the protocol is text.
         guard !buffer.isBinary else { return }
+        let text = String(decoding: buffer.data, as: UTF8.self)
         switch dataChannel.label {
         case "movement":
-            continuation.yield(.movementMessage)
+            movement.receive(text)
         case "control":
             do {
-                continuation.yield(.control(try ControlMessage(parsing: String(decoding: buffer.data, as: UTF8.self))))
+                continuation.yield(.control(try ControlMessage(parsing: text)))
             } catch {
                 // Not the message itself: it comes from the other person.
                 Logger.channels.error("Dropped a control message that isn't in the protocol")
@@ -103,5 +106,5 @@ final class DataChannelObserver: NSObject, RTCDataChannelDelegate, Sendable {
 }
 
 extension Logger {
-    fileprivate static let channels = Logger(subsystem: "io.github.ycienne.holo", category: "channels")
+    static let channels = Logger(subsystem: "io.github.ycienne.holo", category: "channels")
 }

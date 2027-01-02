@@ -12,7 +12,12 @@ final class RoomSession {
     private static let goodbyeDelay = Duration.milliseconds(250)
 
     private(set) var state = JoinState.idle
-    /// How many movement messages arrive each second.
+    /// Whether the call has connected, and isn't over yet. It stays true while
+    /// a dropped call comes back, so the figure keeps its place.
+    private(set) var isInCall = false
+    /// What the other person's app says about itself.
+    private(set) var peer = PeerStatus()
+    /// How many movement frames arrive each second.
     private(set) var movementRate = 0
 
     @ObservationIgnored private let server = SignallingServer()
@@ -22,7 +27,6 @@ final class RoomSession {
     @ObservationIgnored private var attempt: Task<Void, Never>?
     @ObservationIgnored private var slowNotice: Task<Void, Never>?
     @ObservationIgnored private var peerEvents: Task<Void, Never>?
-    @ObservationIgnored private var movementMessages = MessageRate()
     @ObservationIgnored private var rateUpdates: Task<Void, Never>?
     /// The connection we said goodbye on, until it closes.
     @ObservationIgnored private var leavingConnection: PeerConnection?
@@ -54,6 +58,7 @@ final class RoomSession {
         if let goodbye { closeSoon(goodbye) }
         identity = nil
         state.handle(.left)
+        isInCall = false
     }
 
     private func stop() {
@@ -88,8 +93,14 @@ final class RoomSession {
         rateUpdates?.cancel()
         rateUpdates = nil
         movementRate = 0
+        peer = PeerStatus()
         peerConnection?.close()
         peerConnection = nil
+    }
+
+    /// The other person's pose to draw at `now`, in milliseconds.
+    func movement(at now: Double) -> PoseFrame? {
+        peerConnection?.movement.frame(at: now)
     }
 
     private func run(_ room: RoomCode, as clientID: UUID) async {
@@ -186,7 +197,7 @@ final class RoomSession {
     /// Call once our offer or answer has been sent. Until then our candidates
     /// wait in the stream, because the other side couldn't use them yet.
     private func listen(to connection: PeerConnection, over client: SignallingClient) {
-        measureMovement()
+        measureMovement(on: connection)
         peerEvents = Task {
             for await event in connection.events {
                 guard !Task.isCancelled else { return }
@@ -198,10 +209,8 @@ final class RoomSession {
                     // leaving them waiting for a figure.
                     connection.send(.hologram(.off))
                 case .control(let message):
-                    // The others get their labels in phase 2.
+                    peer.handle(message)
                     if message == .bye { handle(.peerHungUp) }
-                case .movementMessage:
-                    movementMessages.add()
                 case .candidate(let candidate):
                     do {
                         try await client.send(.iceCandidate(candidate))
@@ -213,8 +222,7 @@ final class RoomSession {
         }
     }
 
-    private func measureMovement() {
-        movementMessages = MessageRate()
+    private func measureMovement(on connection: PeerConnection) {
         rateUpdates = Task {
             let clock = ContinuousClock()
             var start = clock.now
@@ -222,8 +230,7 @@ final class RoomSession {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
                 let now = clock.now
-                movementMessages.finishPeriod(lasting: now - start)
-                movementRate = movementMessages.perSecond
+                movementRate = connection.movement.rate(over: now - start)
                 start = now
             }
         }
@@ -235,6 +242,8 @@ final class RoomSession {
     private func handle(_ event: JoinEvent) {
         guard !Task.isCancelled else { return }
         state.handle(event)
+        if state == .inCall { isInCall = true }
+        if !state.isActive { isInCall = false }
         // Nothing may keep running, or playing, once the attempt has failed.
         if !state.isActive { stop() }
     }

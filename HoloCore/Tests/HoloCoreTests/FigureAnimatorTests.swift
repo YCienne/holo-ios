@@ -168,6 +168,15 @@ struct FigureAnimatorTests {
         #expect(!animator.isIdle)
     }
 
+    @Test("Holds the last pose while a new connection has nothing to show yet")
+    func holdsPose() {
+        var animator = FigureAnimator()
+        let turn = Rotation.around(SIMD3(0, 1, 0), by: 0.5)
+        let before = settle(&animator, frame(head: turn))
+        let after = animator.update(with: nil, at: 2010)
+        #expect(abs(after.head.rotation.y - before.head.rotation.y) < 0.001)
+    }
+
     @Test("Stands and breathes before anything has arrived")
     func beforeFirstFrame() {
         var animator = FigureAnimator()
