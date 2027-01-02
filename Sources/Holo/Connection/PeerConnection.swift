@@ -32,8 +32,10 @@ final class PeerConnection {
     // WebRTC only keeps a weak reference to its delegate.
     private let observer: Observer
     private let channels: DataChannelObserver
+    /// Nil when we may not use the microphone.
+    private let voice: RTCAudioTrack?
 
-    init(iceServers: [IceServer]) throws {
+    init(iceServers: [IceServer], sendsVoice: Bool) throws {
         let configuration = RTCConfiguration()
         configuration.sdpSemantics = .unifiedPlan // The format browsers use.
         configuration.iceServers = iceServers.map {
@@ -45,11 +47,17 @@ final class PeerConnection {
         let channels = DataChannelObserver(continuation, movement: movement)
         let observer = Observer(continuation, channels: channels)
         // No video encoder or decoder: Holo never sends or shows a video.
-        let factory = RTCPeerConnectionFactory(
-            encoderFactory: nil,
-            decoderFactory: nil,
-            audioDevice: PlaybackAudioDevice()
-        )
+        let factory: RTCPeerConnectionFactory
+        if sendsVoice {
+            Microphone.prepareForCall()
+            factory = RTCPeerConnectionFactory(encoderFactory: nil, decoderFactory: nil)
+        } else {
+            // WebRTC's own audio always opens the microphone, so without
+            // permission only play.
+            factory = RTCPeerConnectionFactory(
+                encoderFactory: nil, decoderFactory: nil, audioDevice: PlaybackAudioDevice()
+            )
+        }
         guard let connection = factory.peerConnection(
             with: configuration,
             constraints: Self.noConstraints,
@@ -62,17 +70,29 @@ final class PeerConnection {
         self.channels = channels
         self.factory = factory
         self.connection = connection
+
+        // Before any offer or answer, because those only describe what exists.
+        if sendsVoice {
+            let source = factory.audioSource(with: Self.noConstraints)
+            let voice = factory.audioTrack(with: source, trackId: "voice")
+            guard connection.add(voice, streamIds: ["holo"]) != nil else { throw Failure.notCreated }
+            self.voice = voice
+        } else {
+            voice = nil
+        }
     }
 
     /// Creates both data channels, then describes them in an offer.
     ///
     /// The channels come first because an offer only includes what already exists.
     func createOffer() async throws -> String {
-        // We only listen until phase 3. Without this, the offer has no audio at
-        // all and the other person's voice couldn't arrive.
-        let listenOnly = RTCRtpTransceiverInit()
-        listenOnly.direction = .recvOnly
-        connection.addTransceiver(of: .audio, init: listenOnly)
+        // Without our voice, the offer would have no audio at all, and theirs
+        // couldn't arrive.
+        if voice == nil {
+            let listenOnly = RTCRtpTransceiverInit()
+            listenOnly.direction = .recvOnly
+            connection.addTransceiver(of: .audio, init: listenOnly)
+        }
 
         let movement = RTCDataChannelConfiguration()
         // A late movement frame is worthless, so never wait for it or resend it.
@@ -111,10 +131,20 @@ final class PeerConnection {
         try await apply { connection.add(candidate, completionHandler: $0) }
     }
 
+    /// A muted track sends silence, so there's nothing to negotiate again.
+    var isMuted = false {
+        didSet { voice?.isEnabled = !isMuted }
+    }
+
     /// Returns whether it was handed over, which needs `control` to be open.
     @discardableResult
     func send(_ message: ControlMessage) -> Bool {
         channels.send(message)
+    }
+
+    /// Drops the message if `movement` isn't open or can't keep up.
+    func sendMovement(_ message: String) {
+        channels.sendMovement(message)
     }
 
     /// In milliseconds, or nil while it isn't known.

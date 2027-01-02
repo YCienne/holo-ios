@@ -91,7 +91,7 @@ struct JoinView: View {
         case .wakingServer: "The server is waking up. This can take about a minute."
         case .waitingForPeer: "Waiting for the other person"
         case .peerHere: "The other person is here. Connecting the call…"
-        case .inCall: "You're connected. You can hear them, but they can't hear you yet."
+        case .inCall: "You're connected."
         case .interrupted: "The connection dropped. Trying to get it back…"
         case .ended: "The other person hung up."
         case .failed(.roomNotFound): "There's no room with this code. Check it, or ask for a new one."

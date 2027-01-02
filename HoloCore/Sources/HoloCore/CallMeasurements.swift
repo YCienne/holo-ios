@@ -12,6 +12,9 @@ public struct CallSample: Equatable, Sendable {
     public var framesDrawn: Int
     /// Movement frames that arrived.
     public var movementFrames: Int
+    /// Milliseconds from our camera seeing something to sending it, or nil
+    /// while we don't send.
+    public var tracking: Double?
     /// Milliseconds from the other device to this one: half the round trip.
     public var network: Double?
     /// Milliseconds that playback waits to keep movement even.
@@ -21,8 +24,10 @@ public struct CallSample: Equatable, Sendable {
     public var battery: Double?
 
     public init(
-        framesDrawn: Int, movementFrames: Int, network: Double?, playbackWait: Double?, heat: Heat, battery: Double?
+        framesDrawn: Int, movementFrames: Int, tracking: Double? = nil, network: Double?, playbackWait: Double?,
+        heat: Heat, battery: Double?
     ) {
+        self.tracking = tracking
         self.framesDrawn = framesDrawn
         self.movementFrames = movementFrames
         self.network = network
@@ -54,6 +59,7 @@ public struct CallMeasurements: Equatable, Sendable {
             ("Measured for", "\(samples.count / 60) min \(samples.count % 60) s"),
             ("Frames drawn a second", "\(average(samples.map { Double($0.framesDrawn) }, "")), slowest 5%: \(slow)"),
             ("Movement frames a second", average(samples.map { Double($0.movementFrames) }, "")),
+            ("My tracking", average(samples.compactMap(\.tracking), " ms")),
             ("Network, one way", average(samples.compactMap(\.network), " ms")),
             ("Playback wait", average(samples.compactMap(\.playbackWait), " ms")),
             ("Heat, start / highest", "\(first.heat) / \(samples.map(\.heat).max() ?? first.heat)"),

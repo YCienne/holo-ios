@@ -24,6 +24,7 @@ struct CallMeasurementsTests {
             | Measured for | 1 min 40 s |
             | Frames drawn a second | 58, slowest 5%: 40 |
             | Movement frames a second | 30 |
+            | My tracking | unknown |
             | Network, one way | 50 ms |
             | Playback wait | 35 ms |
             | Heat, start / highest | normal / hot |

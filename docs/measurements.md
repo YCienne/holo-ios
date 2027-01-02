@@ -22,6 +22,8 @@ agree. For the whole delay, add the **My tracking** value from the web app's del
 
 > movement to screen = their tracking + network, one way + playback wait + about one drawn frame (33 ms at 30 a second)
 
+For the other direction, use **My tracking** from this app, and the playback wait from the web app.
+
 The target is under 200 ms.
 
 ## Results

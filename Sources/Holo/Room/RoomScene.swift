@@ -17,6 +17,14 @@ final class RoomScene: NSObject {
         case thatIsNotTheFloor
     }
 
+    /// Whether this iPhone can follow our face while the back camera shows the
+    /// room.
+    static var canTrackFace: Bool { ARWorldTrackingConfiguration.supportsUserFaceTracking }
+
+    /// Gets the time of each camera frame in milliseconds, and a way to read our
+    /// face from it, to use only when it's needed.
+    typealias FaceHandler = @MainActor (_ time: Double, _ readFace: () -> FaceReading) -> Void
+
     /// What the user should do next, or nil when the figure is in place.
     private(set) var hint: Hint? = .lookForFloor
     /// Whether the figure plays its idle movement, for want of new frames.
@@ -31,11 +39,16 @@ final class RoomScene: NSObject {
     /// Counts up with each drawn frame, for measuring.
     @ObservationIgnored private(set) var framesDrawn = 0
 
+    /// Milliseconds from the camera seeing our face to having the result, or nil
+    /// while it isn't tracked.
+    @ObservationIgnored private(set) var trackingDelay: Double?
+    @ObservationIgnored private var isTrackingFace = false
     /// Looking for surfaces costs heat, so we only do it to place the figure.
     @ObservationIgnored private var isFindingFloor = true
     @ObservationIgnored private var findingFloorEnd: Task<Void, Never>?
     /// Whether ARKit refused the light camera format, so its own is used.
     @ObservationIgnored private var needsDefaultFormat = false
+    @ObservationIgnored private var onFace: FaceHandler?
 
     // Made when first used: SwiftUI can create spare copies of this object, and
     // an AR view is far too heavy to make for nothing.
@@ -100,6 +113,9 @@ final class RoomScene: NSObject {
     func stop() {
         updates?.cancel()
         updates = nil
+        onFace = nil
+        isTrackingFace = false
+        trackingDelay = nil
         refusal?.cancel()
         loading?.cancel()
         findingFloorEnd?.cancel()
@@ -110,6 +126,26 @@ final class RoomScene: NSObject {
             view.session.remove(anchor: spot.anchor)
         }
         spot = nil
+    }
+
+    /// Starts following our face with the front camera.
+    func trackFace(_ onFace: @escaping FaceHandler) {
+        guard Self.canTrackFace else { return }
+        self.onFace = onFace
+        setTrackingFace(true)
+    }
+
+    /// Turns the front camera off as well, and not just its results.
+    func stopTrackingFace() {
+        onFace = nil
+        trackingDelay = nil
+        setTrackingFace(false)
+    }
+
+    private func setTrackingFace(_ isOn: Bool) {
+        guard isOn != isTrackingFace else { return }
+        isTrackingFace = isOn
+        updateConfiguration()
     }
 
     private func setFindingFloor(_ isOn: Bool) {
@@ -149,6 +185,7 @@ final class RoomScene: NSObject {
         let configuration = ARWorldTrackingConfiguration()
         configuration.planeDetection = isFindingFloor ? .horizontal : []
         if !needsDefaultFormat, let format = Self.lightFormat { configuration.videoFormat = format }
+        configuration.userFaceTrackingEnabled = isTrackingFace
         return configuration
     }
 
@@ -256,6 +293,14 @@ final class RoomScene: NSObject {
 
 // The session calls back on the main queue, because it has no other.
 extension RoomScene: @preconcurrency ARSessionDelegate {
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        guard isTrackingFace, let onFace else { return }
+        // ARKit's clock is the phone's own, so this is also right for sending.
+        let time = frame.timestamp * 1000
+        trackingDelay = ProcessInfo.processInfo.systemUptime * 1000 - time
+        onFace(time) { FaceTracker.read(frame) }
+    }
+
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
         if anchors.contains(where: { $0 is ARPlaneAnchor }) { updateHint() }
     }
@@ -267,7 +312,8 @@ extension RoomScene: @preconcurrency ARSessionDelegate {
     func session(_ session: ARSession, didFailWithError error: any Error) {
         let code = (error as? ARError)?.code
         if code == .unsupportedConfiguration, !needsDefaultFormat {
-            // A warmer phone is better than no room at all.
+            // Perhaps the light format can't be used with face tracking. A
+            // warmer phone is better than no room at all.
             needsDefaultFormat = true
             updateConfiguration()
             return
