@@ -19,7 +19,7 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 - [x] 3. `HoloCore`: every signalling and control message in the Holo protocol, with validation and tests, carried over from the web app.
 - [x] 4. `Connection`: join a room by its code over WebSocket, with a clear message for a wrong code, a full room and a server that is still waking up.
 - [x] 5. GitHub Actions: run the `HoloCore` tests on every pull request, and build the app on a macOS runner.
-- [ ] 6. Claude code review on pull requests, with the web app's workflow files, made stricter about which commands Claude can run. Claude can comment, but can't edit or push.
+- [x] 6. Claude code review on pull requests, with the web app's workflow files, made stricter about which commands Claude can run. Claude can comment, but can't edit or push.
 - [x] 7. `Connection`: fetch the ICE settings, answer the web app's offer, exchange ICE candidates, and play the other person's voice. (review)
 - [ ] 8. `Connection`: receive both data channels. Send `hologram: off` when `control` opens, because this app doesn't send movement yet, and `bye` when I hang up. Show how many movement messages arrive each second. (review)
 
