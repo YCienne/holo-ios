@@ -42,6 +42,7 @@ public enum Rotation {
         return normalized((from * sin((1 - amount) * angle) + to * sin(amount * angle)) / sin(angle))
     }
 
+    /// `axis` has to be 1 long.
     public static func around(_ axis: SIMD3<Float>, by radians: Float) -> SIMD4<Float> {
         let axis = axis * sin(radians / 2)
         return SIMD4(axis.x, axis.y, axis.z, cos(radians / 2))
