@@ -41,7 +41,7 @@ All phases, gates and tasks live in `ROADMAP.md`. When I say "next task", take t
 | AR | ARKit for tracking, RealityKit for drawing |
 | Live connection | WebRTC through the `stasel/WebRTC` Swift package, pinned to an exact version |
 | Signalling | `URLSessionWebSocketTask`, to the existing Holo server |
-| Build | xtool in WSL (Ubuntu 24.04) with the Xcode 27.3 SDK |
+| Build | xtool in WSL (Ubuntu 24.04) with the Xcode 27.3 SDK. GitHub also builds every pull request with xtool on a Mac, unsigned |
 | Tests | Swift Testing, on Linux, for `HoloCore` |
 | Test device | iPhone 12 on iOS 27.2.1. It has a TrueDepth front camera and no LiDAR |
 
