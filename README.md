@@ -45,6 +45,7 @@ Run these from the repository root:
 export APPIMAGE_EXTRACT_AND_RUN=1   # lets xtool's AppImage run without FUSE
 xtool dev build                     # build only
 xtool dev                           # build and install on the connected iPhone
+xtool dev run -c release            # the same, but optimised: use it for real calls and measuring
 ```
 
 The first build downloads the WebRTC library, about 46 MB.

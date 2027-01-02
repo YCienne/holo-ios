@@ -7,6 +7,7 @@ import SwiftUI
 struct CallView: View {
     let session: RoomSession
     @State private var room = RoomScene()
+    @State private var meter = CallMeter()
 
     var body: some View {
         RoomView(room: room)
@@ -15,7 +16,10 @@ struct CallView: View {
             .overlay(alignment: .top) { labels }
             .overlay(alignment: .bottom) { controls }
             .onAppear { room.start(showing: session.movement(at:)) }
-            .onDisappear { room.stop() }
+            .onDisappear {
+                meter.stop()
+                room.stop()
+            }
     }
 
     private var labels: some View {
@@ -32,17 +36,26 @@ struct CallView: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 12) {
-            if room.hasCharacter {
-                roundButton(
-                    room.showsCharacter ? "Show the points figure" : "Show the realistic character",
-                    room.showsCharacter ? "circle.dotted" : "person.fill"
-                ) { room.switchFigure() }
+        VStack(spacing: 12) {
+            CallMeterView(meter: meter)
+            HStack(spacing: 12) {
+                roundButton(meter.isRunning ? "Stop measuring" : "Measure", "gauge") {
+                    if meter.isRunning { meter.stop() } else { meter.start(session, room) }
+                }
+                .tint(meter.isRunning ? .red : nil)
+
+                if room.hasCharacter {
+                    roundButton(
+                        room.showsCharacter ? "Show the points figure" : "Show the realistic character",
+                        room.showsCharacter ? "circle.dotted" : "person.fill"
+                    ) { room.switchFigure() }
+                }
+
+                Button("Leave", role: .destructive) { session.leave() }
+                    .buttonStyle(.borderedProminent)
             }
-            Button("Leave", role: .destructive) { session.leave() }
-                .buttonStyle(.borderedProminent)
+            .controlSize(.large)
         }
-        .controlSize(.large)
         .padding()
     }
 

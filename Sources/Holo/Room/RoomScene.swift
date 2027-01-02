@@ -28,6 +28,15 @@ final class RoomScene: NSObject {
     /// Which of the two is shown. The character, as soon as it has loaded.
     private(set) var showsCharacter = false
 
+    /// Counts up with each drawn frame, for measuring.
+    @ObservationIgnored private(set) var framesDrawn = 0
+
+    /// Looking for surfaces costs heat, so we only do it to place the figure.
+    @ObservationIgnored private var isFindingFloor = true
+    @ObservationIgnored private var findingFloorEnd: Task<Void, Never>?
+    /// Whether ARKit refused the light camera format, so its own is used.
+    @ObservationIgnored private var needsDefaultFormat = false
+
     // Made when first used: SwiftUI can create spare copies of this object, and
     // an AR view is far too heavy to make for nothing.
     @ObservationIgnored private(set) lazy var view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
@@ -93,6 +102,8 @@ final class RoomScene: NSObject {
         updates = nil
         refusal?.cancel()
         loading?.cancel()
+        findingFloorEnd?.cancel()
+        isFindingFloor = true
         view.session.pause()
         if let spot {
             view.scene.removeAnchor(spot.entity)
@@ -101,14 +112,49 @@ final class RoomScene: NSObject {
         spot = nil
     }
 
+    private func setFindingFloor(_ isOn: Bool) {
+        findingFloorEnd?.cancel()
+        guard isOn != isFindingFloor else { return }
+        isFindingFloor = isOn
+        updateConfiguration()
+    }
+
+    private func updateConfiguration() {
+        // Without options, the room and the figure stay where they are, and so
+        // do the surfaces found so far.
+        if updates != nil { view.session.run(configuration()) }
+    }
+
+    /// The camera's picture size and speed, to show while measuring.
+    var cameraFormat: String {
+        guard let format = view.session.configuration?.videoFormat else { return "unknown" }
+        return "\(Int(format.imageResolution.width))×\(Int(format.imageResolution.height)) at \(format.framesPerSecond)/s"
+    }
+
+    private static let lightFormat: ARConfiguration.VideoFormat? = {
+        // The ultra-wide camera sees the room differently, so leave it out.
+        let formats = ARWorldTrackingConfiguration.supportedVideoFormats
+            .filter { $0.captureDeviceType == .builtInWideAngleCamera }
+        let index = CameraFormat.lightest(of: formats.map {
+            CameraFormat(
+                width: Int($0.imageResolution.width),
+                height: Int($0.imageResolution.height),
+                framesPerSecond: $0.framesPerSecond
+            )
+        })
+        return index.map { formats[$0] }
+    }()
+
     private func configuration() -> ARWorldTrackingConfiguration {
         let configuration = ARWorldTrackingConfiguration()
-        configuration.planeDetection = .horizontal
+        configuration.planeDetection = isFindingFloor ? .horizontal : []
+        if !needsDefaultFormat, let format = Self.lightFormat { configuration.videoFormat = format }
         return configuration
     }
 
     private func draw(_ movement: (Double) -> PoseFrame?) {
         let now = ProcessInfo.processInfo.systemUptime * 1000
+        framesDrawn += 1
         // Also before the figure has a place, so that it's ready when it does.
         let renderer = renderer
         renderer.show(movement(now), at: now)
@@ -126,7 +172,8 @@ final class RoomScene: NSObject {
             let hit = view.raycast(from: point, allowing: .existingPlaneGeometry, alignment: .horizontal).first,
             let plane = hit.anchor as? ARPlaneAnchor
         else {
-            if spot == nil { updateHint() }
+            if spot != nil { findFloorAgain() }
+            updateHint()
             return
         }
         let planes = self.planes
@@ -144,6 +191,19 @@ final class RoomScene: NSObject {
         stand(at: ARAnchor(name: "figure", transform: transform))
         refusal?.cancel()
         hint = nil
+        setFindingFloor(false)
+    }
+
+    /// Looks for more floor, to move the figure to a part we haven't seen. It
+    /// gives up after a while, because the tap may have been an accident.
+    private func findFloorAgain() {
+        setFindingFloor(true)
+        findingFloorEnd = Task {
+            try? await Task.sleep(for: .seconds(15))
+            guard !Task.isCancelled else { return }
+            setFindingFloor(false)
+            if hint == .lookForFloor || hint == .tapFloor { hint = nil }
+        }
     }
 
     private func refuse() {
@@ -185,7 +245,7 @@ final class RoomScene: NSObject {
     }
 
     private func updateHint() {
-        guard spot == nil, hint != .cameraDenied, hint != .unavailable else { return }
+        guard isFindingFloor, hint != .cameraDenied, hint != .unavailable else { return }
         let planes = self.planes
         let hint: Hint = planes.contains { isFloor($0, among: planes) } ? .tapFloor : .lookForFloor
         // Don't wipe the reason a tap was refused the moment a surface changes.
@@ -205,7 +265,14 @@ extension RoomScene: @preconcurrency ARSessionDelegate {
     }
 
     func session(_ session: ARSession, didFailWithError error: any Error) {
-        hint = (error as? ARError)?.code == .cameraUnauthorized ? .cameraDenied : .unavailable
+        let code = (error as? ARError)?.code
+        if code == .unsupportedConfiguration, !needsDefaultFormat {
+            // A warmer phone is better than no room at all.
+            needsDefaultFormat = true
+            updateConfiguration()
+            return
+        }
+        hint = code == .cameraUnauthorized ? .cameraDenied : .unavailable
     }
 }
 
