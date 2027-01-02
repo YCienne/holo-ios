@@ -17,6 +17,7 @@ public struct CharacterAnimator: Sendable {
 
     private var clock = MovementClock()
     private var body: BodyAnimator
+    private var hasStarted = false
     private var head = Rotation.none
     private var face: [String: Float]
 
@@ -32,7 +33,11 @@ public struct CharacterAnimator: Sendable {
 
     /// Call once for each drawn frame. `now` is in milliseconds.
     public mutating func update(with frame: PoseFrame?, at now: Double) -> CharacterPose {
-        let seconds = clock.advance(to: now, with: frame)
+        let elapsed = clock.advance(to: now, with: frame)
+        // The character can load in the middle of a call. Start in the pose they
+        // are in, instead of moving there from the T-pose's arms and face.
+        let seconds = hasStarted ? elapsed : .infinity
+        hasStarted = true
         let share = Smoothing.share(rate: Smoothing.movementRate, seconds: seconds)
         var bones = body.update(with: clock.lastFrame?.joints ?? [:], seconds: seconds)
 

@@ -73,7 +73,10 @@ without one the app shows the points figure. To add your own:
      --python scripts/convert-character.py -- "path/to/character.glb"
    ```
 
-Build again, open **Figure** on the first screen, and choose **Character**.
+Build again, open **Figure** on the first screen, and choose **Character**. It moves with made-up
+movement, or shows each of its face shapes by name, so you can check it without a call.
+
+An app you build with a character inside contains that person's likeness, so don't share that build.
 
 ## Layout
 

@@ -144,6 +144,8 @@ struct BodyPoseTests {
         let moved: [JointName: SIMD3<Float>] = [.leftElbow: SIMD3(0.3, 1.1, 0.1), .leftWrist: SIMD3(0.3, 1.3, 0.3)]
         let small = joints(moved).mapValues { Joint(position: $0.position * 0.6, visibility: 1) }
         let (a, b) = (pose(joints(moved)), pose(small))
+        #expect(Set(a.keys) == Set(Bone.allCases))
+        #expect(Set(b.keys) == Set(Bone.allCases))
         #expect(Bone.allCases.allSatisfy { angle(a[$0], b[$0] ?? .zero) < 1e-3 })
     }
 }
