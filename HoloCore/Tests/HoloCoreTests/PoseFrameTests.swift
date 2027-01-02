@@ -63,6 +63,15 @@ struct PoseFrameTests {
         #expect(throws: MessageError.notJSON) { try PoseFrame(parsing: "not json") }
     }
 
+    @Test("Drops a message over 16 KB, and reads one of exactly 16 KB")
+    func dropsHugeMessages() throws {
+        // Spaces after the JSON make it longer, and no less valid.
+        let padding = PoseFrame.largestMessage - message().utf8.count
+        let largest = message() + String(repeating: " ", count: padding)
+        #expect(try PoseFrame(parsing: largest).seq == 1)
+        #expect(throws: MessageError.tooLarge) { try PoseFrame(parsing: largest + " ") }
+    }
+
     @Test("Drops a message of another type")
     func dropsOtherTypes() {
         #expect(throws: MessageError.unknownType("not-pose")) {

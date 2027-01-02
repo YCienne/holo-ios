@@ -49,10 +49,16 @@ extension PoseFrame {
         let joints: [String: Joint]
     }
 
+    /// In bytes. A full frame is about 2 KB, or 4 KB without rounding, so a
+    /// real one never comes close.
+    public static let largestMessage = 16 * 1024
+
     /// Checks a raw `movement` message. Throws the reason if it has to be
     /// dropped: one bad value drops the whole frame, because the next one is
     /// only a few hundredths of a second away.
     public init(parsing text: String) throws(MessageError) {
+        // Before reading any of it, so that a huge message costs us nothing.
+        guard text.utf8.count <= Self.largestMessage else { throw .tooLarge }
         let incoming = try IncomingMessage(text)
         guard incoming.type == "pose" else { throw .unknownType(incoming.type) }
         let fields = try incoming.fields(Fields.self)
