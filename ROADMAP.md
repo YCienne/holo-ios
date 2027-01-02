@@ -28,7 +28,7 @@ Gate: The person on the PC stands life-size on my floor and moves with them
 Approved: no
 Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev build`
 
-- [ ] 1. `HoloCore`: unpack and validate `pose` messages, and drop late ones, with tests.
+- [x] 1. `HoloCore`: unpack and validate `pose` messages, and drop late ones, with tests.
 - [ ] 2. `HoloCore`: play frames slightly behind live and blend between them, carrying over the web app's logic, numbers and tests.
 - [ ] 3. `Figure`: draw a points figure from one saved frame: dots for the joints and lines for the limbs, behind a `Renderer` protocol. (review)
 - [ ] 4. `Figure`: add a simple head that turns with `head`, with eyes and a mouth that move with the `face` scores. (review)
