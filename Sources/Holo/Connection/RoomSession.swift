@@ -8,8 +8,12 @@ import os
 @Observable
 final class RoomSession {
     private static let slowServerDelay = Duration.seconds(3)
+    /// Closing straight after `bye` could drop it before it's on its way.
+    private static let goodbyeDelay = Duration.milliseconds(250)
 
     private(set) var state = JoinState.idle
+    /// How many movement messages arrive each second.
+    private(set) var movementRate = 0
 
     @ObservationIgnored private let server = SignallingServer()
     @ObservationIgnored private var client: SignallingClient?
@@ -18,6 +22,10 @@ final class RoomSession {
     @ObservationIgnored private var attempt: Task<Void, Never>?
     @ObservationIgnored private var slowNotice: Task<Void, Never>?
     @ObservationIgnored private var peerEvents: Task<Void, Never>?
+    @ObservationIgnored private var movementMessages = MessageRate()
+    @ObservationIgnored private var rateUpdates: Task<Void, Never>?
+    /// The connection we said goodbye on, until it closes.
+    @ObservationIgnored private var leavingConnection: PeerConnection?
     /// Who we are in the room we last tried. Trying the same room again keeps
     /// the ID, so the server gives us back our place instead of calling the
     /// room full while it still holds our dropped connection.
@@ -37,7 +45,13 @@ final class RoomSession {
     }
 
     func leave() {
+        var goodbye: PeerConnection?
+        if let peerConnection, peerConnection.send(.bye) {
+            goodbye = peerConnection
+            self.peerConnection = nil // So `stop` doesn't close it yet.
+        }
         stop()
+        if let goodbye { closeSoon(goodbye) }
         identity = nil
         state.handle(.left)
     }
@@ -49,12 +63,31 @@ final class RoomSession {
         slowNotice = nil
         client?.close()
         client = nil
+        closeLeavingConnection()
         closePeerConnection()
+    }
+
+    private func closeSoon(_ connection: PeerConnection) {
+        leavingConnection = connection
+        Task {
+            try? await Task.sleep(for: Self.goodbyeDelay)
+            // Joining again may have closed it already.
+            guard leavingConnection === connection else { return }
+            closeLeavingConnection()
+        }
+    }
+
+    private func closeLeavingConnection() {
+        leavingConnection?.close()
+        leavingConnection = nil
     }
 
     private func closePeerConnection() {
         peerEvents?.cancel()
         peerEvents = nil
+        rateUpdates?.cancel()
+        rateUpdates = nil
+        movementRate = 0
         peerConnection?.close()
         peerConnection = nil
     }
@@ -153,12 +186,22 @@ final class RoomSession {
     /// Call once our offer or answer has been sent. Until then our candidates
     /// wait in the stream, because the other side couldn't use them yet.
     private func listen(to connection: PeerConnection, over client: SignallingClient) {
+        measureMovement()
         peerEvents = Task {
             for await event in connection.events {
                 guard !Task.isCancelled else { return }
                 switch event {
                 case .state(let state):
                     handle(.peerConnection(state))
+                case .controlOpened:
+                    // This app doesn't send movement yet, so say so instead of
+                    // leaving them waiting for a figure.
+                    connection.send(.hologram(.off))
+                case .control(let message):
+                    // The others get their labels in phase 2.
+                    if message == .bye { handle(.peerHungUp) }
+                case .movementMessage:
+                    movementMessages.add()
                 case .candidate(let candidate):
                     do {
                         try await client.send(.iceCandidate(candidate))
@@ -166,6 +209,22 @@ final class RoomSession {
                         log(error, while: "sending a candidate")
                     }
                 }
+            }
+        }
+    }
+
+    private func measureMovement() {
+        movementMessages = MessageRate()
+        rateUpdates = Task {
+            let clock = ContinuousClock()
+            var start = clock.now
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                let now = clock.now
+                movementMessages.finishPeriod(lasting: now - start)
+                movementRate = movementMessages.perSecond
+                start = now
             }
         }
     }

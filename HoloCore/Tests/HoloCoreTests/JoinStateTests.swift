@@ -87,6 +87,24 @@ struct JoinStateTests {
         #expect(state(after: .started, .joinSent, .message(.peerJoined), .peerConnection(.connected), .message(.peerJoined)) == .peerHere)
     }
 
+    @Test("Ends when the other person hangs up, whatever follows", arguments: [
+        JoinEvent.peerConnection(.failed),
+        .peerConnection(.disconnected),
+        .message(.peerLeft),
+        .closed,
+    ])
+    func peerHangsUp(event: JoinEvent) {
+        let call: [JoinEvent] = [.started, .joinSent, .message(.peerJoined), .peerConnection(.connected), .peerHungUp]
+        var state = JoinState.idle
+        for event in call { state.handle(event) }
+        #expect(state == .ended)
+        #expect(!state.isActive)
+        state.handle(event)
+        #expect(state == .ended)
+        state.handle(.started)
+        #expect(state == .connecting)
+    }
+
     @Test("Ignores late events after leaving, and can start again")
     func leaves() {
         #expect(state(after: .started, .joinSent, .left, .message(.peerJoined), .closed) == .idle)

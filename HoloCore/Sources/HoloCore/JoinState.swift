@@ -10,6 +10,8 @@ public enum JoinState: Equatable, Sendable {
     case inCall
     /// The call dropped, and may come back by itself.
     case interrupted
+    /// The other person hung up.
+    case ended
     case failed(JoinFailure)
 }
 
@@ -41,6 +43,8 @@ public enum JoinEvent: Equatable, Sendable {
     /// The connection ended, or never opened.
     case closed
     case peerConnection(PeerConnectionState)
+    /// They sent `bye`, so the call is over and isn't coming back.
+    case peerHungUp
     case left
 }
 
@@ -75,6 +79,8 @@ extension JoinState {
             handle(message)
         case .peerConnection(let connection):
             handle(connection)
+        case .peerHungUp:
+            self = .ended
         case .closed:
             // Voice and movement don't go through the server, so a call
             // carries on without it.
@@ -87,7 +93,7 @@ extension JoinState {
     public var isActive: Bool {
         switch self {
         case .connecting, .wakingServer, .waitingForPeer, .peerHere, .inCall, .interrupted: true
-        case .idle, .failed: false
+        case .idle, .ended, .failed: false
         }
     }
 

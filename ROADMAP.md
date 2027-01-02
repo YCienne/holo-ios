@@ -19,9 +19,9 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 - [x] 3. `HoloCore`: every signalling and control message in the Holo protocol, with validation and tests, carried over from the web app.
 - [x] 4. `Connection`: join a room by its code over WebSocket, with a clear message for a wrong code, a full room and a server that is still waking up.
 - [x] 5. GitHub Actions: run the `HoloCore` tests on every pull request, and build the app on a macOS runner.
-- [ ] 6. Claude code review on pull requests, with the web app's workflow files, made stricter about which commands Claude can run. Claude can comment, but can't edit or push.
+- [x] 6. Claude code review on pull requests, with the web app's workflow files, made stricter about which commands Claude can run. Claude can comment, but can't edit or push.
 - [x] 7. `Connection`: fetch the ICE settings, answer the web app's offer, exchange ICE candidates, and play the other person's voice. (review)
-- [ ] 8. `Connection`: receive both data channels. Send `hologram: off` when `control` opens, because this app doesn't send movement yet, and `bye` when I hang up. Show how many movement messages arrive each second. (review)
+- [x] 8. `Connection`: receive both data channels. Send `hologram: off` when `control` opens, because this app doesn't send movement yet, and `bye` when I hang up. Show how many movement messages arrive each second. (review)
 
 ## Phase 2: See them in my room
 Gate: The person on the PC stands life-size on my floor and moves with them
@@ -33,7 +33,7 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 - [ ] 3. `Figure`: draw a points figure from one saved frame: dots for the joints and lines for the limbs, behind a `Renderer` protocol. (review)
 - [ ] 4. `Figure`: add a simple head that turns with `head`, with eyes and a mouth that move with the `face` scores. (review)
 - [ ] 5. `Room`: find the floor, let me place the figure by tapping, and never stand it on a table. Add a soft shadow under the figure. (review)
-- [ ] 6. Drive the figure from a live call, at real size. When the other person's legs aren't visible, show them from the waist up at their real height, fading out below. (review)
+- [ ] 6. Drive the figure from a live call, at real size. Keep only the frames that playback needs, so waiting ones can't fill the memory. When the other person's legs aren't visible, show them from the waist up at their real height, fading out below. (review)
 - [ ] 7. Hologram paused, weak connection and no new frames: show the right label and a gentle idle movement instead of freezing. (review)
 - [ ] 8. Measure frame rate, delay, heat and battery use over a 10-minute call, and record them in `docs/measurements.md`. (review)
 

@@ -8,12 +8,13 @@ Camera video never leaves the phone: only movement data and voice are sent, and 
 
 ## Status
 
-Early development. The app can join a call by its room code and play the other person's voice. It
-doesn't show them yet, and doesn't send your movement or voice. Phases, gates and tasks are in
-[`ROADMAP.md`](ROADMAP.md).
+Early development. The app can join a call by its room code, play the other person's voice and count
+the movement messages that arrive. It doesn't show them yet, and doesn't send your movement or voice:
+the other person sees "Hologram paused". Phases, gates and tasks are in [`ROADMAP.md`](ROADMAP.md).
 
 To connect a call, the app sends the signalling server a random ID made for that call. It also sends
-your phone's network addresses, which the server passes on to the other person.
+your phone's network addresses, which the server passes on to the other person. During the call, it
+tells the other person's device that your hologram is off, and when you hang up.
 
 ## What you need
 
