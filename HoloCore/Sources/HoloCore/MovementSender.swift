@@ -46,10 +46,12 @@ public struct MovementSender: Sendable {
     /// The message to send now, or nil when nothing may be sent: the hologram is
     /// off, or the last frame was too recent. The face is only read when it will
     /// be sent, because reading it costs time and heat.
-    public mutating func message(at time: Double, reading readFace: () -> FaceReading) throws -> String? {
+    public mutating func message(
+        at time: Double, joints: [JointName: Joint] = [:], reading readFace: () -> FaceReading
+    ) throws -> String? {
         guard hologram == .on, limiter.allows(time) else { return nil }
         let face = readFace()
-        let frame = PoseFrame(seq: seq, time: time, head: face.head, face: face.scores, joints: [:])
+        let frame = PoseFrame(seq: seq, time: time, head: face.head, face: face.scores, joints: joints)
         seq += 1
         return try frame.encoded()
     }

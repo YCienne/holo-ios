@@ -161,6 +161,18 @@ final class PeerConnection {
         }
     }
 
+    /// How loud our voice is right now, from 0 to 1.
+    func voiceLoudness() async -> Float {
+        await withCheckedContinuation { continuation in
+            connection.statistics { @Sendable report in
+                let voice = report.statistics.values.first {
+                    $0.type == "media-source" && $0.values["kind"] as? String == "audio"
+                }
+                continuation.resume(returning: (voice?.values["audioLevel"] as? NSNumber)?.floatValue ?? 0)
+            }
+        }
+    }
+
     func close() {
         channels.close()
         connection.close()

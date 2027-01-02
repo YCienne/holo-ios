@@ -11,7 +11,9 @@ Camera video never leaves the phone: only movement data and voice are sent, and 
 Early development. The app can join a call by its room code, play the other person's voice, and stand
 them in your room as a life-size figure that moves with them: made of points, or a realistic person
 if you [add one](#the-realistic-character-optional). It sends your voice, and the movement of your
-head and face, but not your body yet. Phases, gates and tasks are in
+head and face. To send your whole body, stand the iPhone upright, tap the standing person and step
+back: the other person then appears on a plain background, because the iPhone can't show your room
+and follow your body at the same time. Phases, gates and tasks are in
 [`ROADMAP.md`](ROADMAP.md).
 
 To connect a call, the app sends the signalling server a random ID made for that call. It also sends

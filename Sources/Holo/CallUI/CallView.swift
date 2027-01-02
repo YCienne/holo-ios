@@ -7,26 +7,36 @@ import SwiftUI
 struct CallView: View {
     let session: RoomSession
     @State private var room = RoomScene()
+    @State private var tracker = BodyTracker()
     @State private var meter = CallMeter()
+    @State private var wantsHologram = true
 
     var body: some View {
-        RoomView(room: room)
-            .onTapGesture { room.place(at: $0) }
+        figure
             .ignoresSafeArea()
             .overlay(alignment: .top) { labels }
             .overlay(alignment: .bottom) { controls }
             .onAppear {
                 room.start(showing: session.movement(at:))
-                if session.hologram == .on { setHologram(.on) }
+                updateTracking()
             }
-            .onChange(of: room.hint) { _, hint in
-                // No camera means no movement to send, so tell them.
-                if hint == .cameraDenied || hint == .unavailable { setHologram(.off) }
-            }
+            // No camera means no movement to send, so tell them.
+            .onChange(of: canSendHologram) { updateTracking() }
             .onDisappear {
                 meter.stop()
+                tracker.stop()
                 room.stop()
             }
+    }
+
+    @ViewBuilder
+    private var figure: some View {
+        if room.isOnStage {
+            SceneView(view: room.stageView)
+        } else {
+            SceneView(view: room.view)
+                .onTapGesture { room.place(at: $0) }
+        }
     }
 
     private var labels: some View {
@@ -37,7 +47,11 @@ struct CallView: View {
             if session.microphone == .refused {
                 label("They can't hear you. Tap the microphone button to allow it in Settings.")
             }
-            if let hint = room.hint {
+            if room.isOnStage {
+                if wantsHologram, !tracker.seesBody {
+                    label("Stand your iPhone upright, and step back until it sees you")
+                }
+            } else if let hint = room.hint {
                 label(text(for: hint))
             }
         }
@@ -49,16 +63,12 @@ struct CallView: View {
         VStack(spacing: 12) {
             CallMeterView(meter: meter)
             HStack(spacing: 12) {
-                roundButton(meter.isRunning ? "Stop measuring" : "Measure", "gauge") {
-                    if meter.isRunning { meter.stop() } else { meter.start(session, room) }
-                }
-                .tint(meter.isRunning ? .red : nil)
-
-                if room.hasCharacter {
+                moreButton
+                if canSendHologram, BodyTracker.isSupported {
                     roundButton(
-                        room.showsCharacter ? "Show the points figure" : "Show the realistic character",
-                        room.showsCharacter ? "circle.dotted" : "person.fill"
-                    ) { room.switchFigure() }
+                        room.isOnStage ? "Show them in my room" : "Send my whole body",
+                        room.isOnStage ? "house.fill" : "figure.stand"
+                    ) { switchStage() }
                 }
                 microphoneButton
                 hologramButton
@@ -78,22 +88,61 @@ struct CallView: View {
     private var hologramButton: some View {
         let isOn = session.hologram == .on
         return roundButton(isOn ? "Turn my hologram off" : "Turn my hologram on", isOn ? "person.fill" : "person.slash.fill") {
-            setHologram(isOn ? .off : .on)
+            wantsHologram = !isOn
+            updateTracking()
         }
         .tint(isOn ? nil : .red)
         .disabled(!canSendHologram)
     }
 
-    /// Turning it off stops the front camera first, then the sending, and only
-    /// then tells the other person.
-    private func setHologram(_ state: HologramState) {
-        if state == .on, canSendHologram {
-            session.setHologram(.on)
-            room.trackFace(session.sendMovement)
-        } else {
+    /// Follows our face from the room, or our whole body from the stage, or
+    /// nothing at all. Turning it off stops the front camera first, then the
+    /// sending, and only then tells the other person.
+    private func updateTracking() {
+        guard wantsHologram, canSendHologram else {
             room.stopTrackingFace()
+            tracker.stop()
             session.setHologram(.off)
+            return
         }
+        session.setHologram(.on)
+        if room.isOnStage {
+            tracker.start(loudness: session.voiceLoudness) { time, joints, readFace in
+                session.sendMovement(at: time, joints: joints, reading: readFace)
+            }
+        } else {
+            tracker.stop()
+            room.trackFace { time, readFace in session.sendMovement(at: time, reading: readFace) }
+        }
+    }
+
+    /// The front camera can only follow a body while the back camera is off.
+    private func switchStage() {
+        if room.isOnStage {
+            tracker.stop() // Before the room takes the camera back.
+            room.leaveStage()
+        } else {
+            room.enterStage()
+        }
+        updateTracking()
+    }
+
+    /// What's needed now and then, so that the other buttons fit beside it.
+    private var moreButton: some View {
+        Menu("More", systemImage: "ellipsis") {
+            if room.hasCharacter {
+                Button(
+                    room.showsCharacter ? "Show the points figure" : "Show the realistic character",
+                    systemImage: room.showsCharacter ? "circle.dotted" : "person.crop.circle"
+                ) { room.switchFigure() }
+            }
+            Button(meter.isRunning ? "Stop measuring" : "Measure", systemImage: "gauge") {
+                if meter.isRunning { meter.stop() } else { meter.start(session, room, tracker) }
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .background(.regularMaterial, in: .capsule)
     }
 
     @ViewBuilder
@@ -149,9 +198,9 @@ struct CallView: View {
     }
 }
 
-private struct RoomView: UIViewRepresentable {
-    let room: RoomScene
+private struct SceneView: UIViewRepresentable {
+    let view: ARView
 
-    func makeUIView(context: Context) -> ARView { room.view }
+    func makeUIView(context: Context) -> ARView { view }
     func updateUIView(_ view: ARView, context: Context) {}
 }
