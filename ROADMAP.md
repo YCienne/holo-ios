@@ -30,8 +30,8 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 
 - [x] 1. `HoloCore`: unpack and validate `pose` messages, and drop late ones, with tests.
 - [x] 2. `HoloCore`: play frames slightly behind live and blend between them, carrying over the web app's logic, numbers and tests.
-- [ ] 3. `Figure`: draw a points figure from one saved frame: dots for the joints and lines for the limbs, behind a `Renderer` protocol. (review)
-- [ ] 4. `Figure`: add a simple head that turns with `head`, with eyes and a mouth that move with the `face` scores. (review)
+- [x] 3. `Figure`: draw a points figure from one saved frame: dots for the joints and lines for the limbs, behind a `Renderer` protocol. (review)
+- [x] 4. `Figure`: add a simple head that turns with `head`, with eyes and a mouth that move with the `face` scores. (review)
 - [ ] 5. `Room`: find the floor, let me place the figure by tapping, and never stand it on a table. Add a soft shadow under the figure. (review)
 - [ ] 6. Drive the figure from a live call, at real size. Keep only the frames that playback needs, so waiting ones can't fill the memory. When the other person's legs aren't visible, show them from the waist up at their real height, fading out below. (review)
 - [ ] 7. Hologram paused, weak connection and no new frames: show the right label and a gentle idle movement instead of freezing. (review)
