@@ -1,0 +1,42 @@
+# Keep this file and claude.yml identical on main and the phase branches: the
+# action skips itself when a pull request's copy differs from the one on main.
+name: Claude Code Review
+
+on:
+  pull_request:
+    # Not on every push (`synchronize`): the review skips a pull request it has
+    # already commented on, so those runs would do nothing. Comment
+    # "@claude review this again" for another look.
+    types: [opened, ready_for_review, reopened]
+
+jobs:
+  claude-review:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude Code Review
+        id: claude-review
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
+          plugins: 'code-review@claude-code-plugins'
+          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
+
+          # Comments only, for the same reasons as in claude.yml.
+          claude_args: >-
+            --permission-mode default
+            --allowedTools "mcp__github_inline_comment__create_inline_comment"
+            --disallowedTools "Edit,Write,NotebookEdit,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Bash(*git-push.sh*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
