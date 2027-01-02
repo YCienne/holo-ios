@@ -42,6 +42,12 @@ struct JoinView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
+
+            if session.state == .inCall {
+                Text("Movement: \(session.movementRate) a second")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
         }
         .controlSize(.large)
         .padding()
@@ -64,7 +70,7 @@ struct JoinView: View {
     private var isBusy: Bool {
         switch session.state {
         case .connecting, .wakingServer, .peerHere, .interrupted: true
-        case .idle, .waitingForPeer, .inCall, .failed: false
+        case .idle, .waitingForPeer, .inCall, .ended, .failed: false
         }
     }
 
@@ -78,6 +84,7 @@ struct JoinView: View {
         case .peerHere: "The other person is here. Connecting the call…"
         case .inCall: "You're connected. You can hear them, but they can't hear you yet."
         case .interrupted: "The connection dropped. Trying to get it back…"
+        case .ended: "The other person hung up."
         case .failed(.roomNotFound): "There's no room with this code. Check it, or ask for a new one."
         case .failed(.roomFull): "This room already has two people in it."
         case .failed(.serverUnreachable): "Can't reach the server. Check your connection and try again."

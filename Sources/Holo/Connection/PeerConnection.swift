@@ -9,6 +9,11 @@ final class PeerConnection {
         /// A way to reach this phone, to pass on to the other side.
         case candidate(IceCandidate)
         case state(PeerConnectionState)
+        /// We can send on `control` from now on.
+        case controlOpened
+        case control(ControlMessage)
+        /// A message arrived on `movement`. Its contents aren't read yet.
+        case movementMessage
     }
 
     enum Failure: Error {
@@ -25,7 +30,7 @@ final class PeerConnection {
     private let connection: RTCPeerConnection
     // WebRTC only keeps a weak reference to its delegate.
     private let observer: Observer
-    private var channels: [RTCDataChannel] = []
+    private let channels: DataChannelObserver
 
     init(iceServers: [IceServer]) throws {
         let configuration = RTCConfiguration()
@@ -35,7 +40,8 @@ final class PeerConnection {
         }
 
         let (events, continuation) = AsyncStream.makeStream(of: Event.self)
-        let observer = Observer(continuation)
+        let channels = DataChannelObserver(continuation)
+        let observer = Observer(continuation, channels: channels)
         // No video encoder or decoder: Holo never sends or shows a video.
         let factory = RTCPeerConnectionFactory(
             encoderFactory: nil,
@@ -50,6 +56,7 @@ final class PeerConnection {
 
         self.events = events
         self.observer = observer
+        self.channels = channels
         self.factory = factory
         self.connection = connection
     }
@@ -101,9 +108,14 @@ final class PeerConnection {
         try await apply { connection.add(candidate, completionHandler: $0) }
     }
 
+    /// Returns whether it was handed over, which needs `control` to be open.
+    @discardableResult
+    func send(_ message: ControlMessage) -> Bool {
+        channels.send(message)
+    }
+
     func close() {
-        for channel in channels { channel.close() }
-        channels = []
+        channels.close()
         connection.close()
         observer.finish()
     }
@@ -112,7 +124,7 @@ final class PeerConnection {
         guard let channel = connection.dataChannel(forLabel: label, configuration: configuration) else {
             throw Failure.channelNotCreated
         }
-        channels.append(channel)
+        channels.add(channel)
     }
 
     private static var noConstraints: RTCMediaConstraints {
@@ -152,9 +164,11 @@ final class PeerConnection {
 /// Passes WebRTC's callbacks, which arrive on its own thread, to the stream.
 private final class Observer: NSObject, RTCPeerConnectionDelegate, Sendable {
     private let continuation: AsyncStream<PeerConnection.Event>.Continuation
+    private let channels: DataChannelObserver
 
-    init(_ continuation: AsyncStream<PeerConnection.Event>.Continuation) {
+    init(_ continuation: AsyncStream<PeerConnection.Event>.Continuation, channels: DataChannelObserver) {
         self.continuation = continuation
+        self.channels = channels
     }
 
     func finish() {
@@ -179,6 +193,11 @@ private final class Observer: NSObject, RTCPeerConnectionDelegate, Sendable {
         }
     }
 
+    /// The other side made the offer, so it made the channels too.
+    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {
+        channels.add(dataChannel)
+    }
+
     // Required by the protocol, but not needed here.
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {}
@@ -187,5 +206,4 @@ private final class Observer: NSObject, RTCPeerConnectionDelegate, Sendable {
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
     func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
-    func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
 }
