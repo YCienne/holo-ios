@@ -2,6 +2,7 @@ import ARKit
 import Combine
 import HoloCore
 import RealityKit
+import os
 
 /// The camera's view of the room, with the other person standing in it.
 @MainActor
@@ -21,9 +22,18 @@ final class RoomScene: NSObject {
     /// Whether the figure plays its idle movement, for want of new frames.
     private(set) var isIdle = true
 
-    @ObservationIgnored let view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
-    @ObservationIgnored private let renderer: any Renderer = PointsRenderer()
-    @ObservationIgnored private var animator = FigureAnimator()
+    /// Whether the realistic character is there to switch to. Without it, only
+    /// the points figure is.
+    private(set) var hasCharacter = false
+    /// Which of the two is shown. The character, as soon as it has loaded.
+    private(set) var showsCharacter = false
+
+    // Made when first used: SwiftUI can create spare copies of this object, and
+    // an AR view is far too heavy to make for nothing.
+    @ObservationIgnored private(set) lazy var view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+    @ObservationIgnored private lazy var points = PointsRenderer()
+    @ObservationIgnored private var character: RealisticRenderer?
+    @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var updates: (any Cancellable)?
     @ObservationIgnored private var refusal: Task<Void, Never>?
     /// Where the figure stands. ARKit keeps it in place as it learns the room.
@@ -37,8 +47,8 @@ final class RoomScene: NSObject {
             hint = .unavailable
             return
         }
-        // Everything the figure is drawn with is flat colour, so the costlier
-        // effects would only add heat.
+        // The figures look fine without the costlier effects, which would only
+        // add heat.
         view.renderOptions = [.disableMotionBlur, .disableDepthOfField, .disableHDR, .disableCameraGrain]
         view.session.delegate = self
         view.session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
@@ -46,12 +56,43 @@ final class RoomScene: NSObject {
         updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
             MainActor.assumeIsolated { self?.draw(movement) }
         }
+        loadCharacter()
+    }
+
+    /// Until it's there, and if it can't be loaded, the points figure stands in.
+    private func loadCharacter() {
+        guard character == nil, let url = CharacterModel.url else { return }
+        loading = Task {
+            do {
+                let character = try await RealisticRenderer(contentsOf: url)
+                guard !Task.isCancelled else { return }
+                self.character = character
+                hasCharacter = true
+                switchFigure()
+            } catch {
+                Logger(subsystem: "io.github.ycienne.holo", category: "figure")
+                    .error("Couldn't load the character: \(error, privacy: .public)")
+            }
+        }
+    }
+
+    private var renderer: any Renderer {
+        if showsCharacter, let character { character } else { points }
+    }
+
+    /// Changes between the character and the points figure, in the same place.
+    func switchFigure() {
+        guard hasCharacter else { return }
+        renderer.root.removeFromParent()
+        showsCharacter.toggle()
+        spot?.entity.addChild(renderer.root)
     }
 
     func stop() {
         updates?.cancel()
         updates = nil
         refusal?.cancel()
+        loading?.cancel()
         view.session.pause()
         if let spot {
             view.scene.removeAnchor(spot.entity)
@@ -69,8 +110,9 @@ final class RoomScene: NSObject {
     private func draw(_ movement: (Double) -> PoseFrame?) {
         let now = ProcessInfo.processInfo.systemUptime * 1000
         // Also before the figure has a place, so that it's ready when it does.
-        renderer.show(animator.update(with: movement(now), at: now))
-        if animator.isIdle != isIdle { isIdle = animator.isIdle }
+        let renderer = renderer
+        renderer.show(movement(now), at: now)
+        if renderer.isIdle != isIdle { isIdle = renderer.isIdle }
     }
 
     // MARK: Placing the figure

@@ -8,18 +8,18 @@ import os
 /// to check its bones and face. No call or camera needed.
 struct CharacterPreview: View {
     let url: URL
-    @State private var model: CharacterModel?
+    @State private var renderer: RealisticRenderer?
     @State private var problem: String?
     @State private var turn: Float = 0
     @State private var isClose = true
     @State private var sample = CharacterSample()
 
     var body: some View {
-        CharacterView(model: model, sample: sample, turn: turn, isClose: isClose)
+        CharacterView(renderer: renderer, sample: sample, turn: turn, isClose: isClose)
             .ignoresSafeArea()
             .overlay(alignment: .bottom) {
                 VStack {
-                    Text(problem ?? model?.summary ?? "Loading…")
+                    Text(problem ?? renderer?.summary ?? "Loading…")
                         .font(.caption.monospacedDigit())
                     Picker("Movement", selection: $sample.movement) {
                         Text("Still").tag(CharacterSample.Movement.still)
@@ -39,9 +39,9 @@ struct CharacterPreview: View {
             }
             .task {
                 do {
-                    let model = try await CharacterModel(contentsOf: url)
-                    sample.shapes = model.shapes.sorted()
-                    self.model = model
+                    let renderer = try await RealisticRenderer(contentsOf: url)
+                    sample.shapes = renderer.shapes.sorted()
+                    self.renderer = renderer
                 } catch {
                     Logger(subsystem: "io.github.ycienne.holo", category: "figure")
                         .error("Couldn't load the character: \(error, privacy: .public)")
@@ -74,6 +74,7 @@ private final class CharacterSample {
             let next = shapes[Int(turns) % shapes.count]
             if next != shape { shape = next }
             var frame = PoseFrame.resting
+            frame.seq = Int(now) // Always new, or the face would rest.
             frame.face = [next: turns.truncatingRemainder(dividingBy: 1) < 0.7 ? 1 : 0]
             return frame
         }
@@ -81,7 +82,7 @@ private final class CharacterSample {
 }
 
 private struct CharacterView: UIViewRepresentable {
-    let model: CharacterModel?
+    let renderer: RealisticRenderer?
     let sample: CharacterSample
     let turn: Float
     let isClose: Bool
@@ -90,17 +91,7 @@ private struct CharacterView: UIViewRepresentable {
     final class Coordinator {
         let stand = Entity()
         let camera = PerspectiveCamera()
-        var animator: CharacterAnimator?
         var updates: (any Cancellable)?
-        private var lastUpdate: Double?
-
-        func draw(_ model: CharacterModel, _ sample: CharacterSample) {
-            let now = ProcessInfo.processInfo.systemUptime * 1000
-            let seconds = Float(min(now - (lastUpdate ?? now), 250) / 1000)
-            lastUpdate = now
-            guard let pose = animator?.update(with: sample.frame(at: now), seconds: seconds) else { return }
-            model.show(pose)
-        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -111,10 +102,6 @@ private struct CharacterView: UIViewRepresentable {
 
         let anchor = AnchorEntity(world: .zero)
         anchor.addChild(context.coordinator.stand)
-        let light = DirectionalLight()
-        light.light.intensity = 2500
-        light.look(at: .zero, from: SIMD3(1, 2, 3), relativeTo: nil)
-        anchor.addChild(light)
         anchor.addChild(context.coordinator.camera)
         view.scene.addAnchor(anchor)
         return view
@@ -122,12 +109,14 @@ private struct CharacterView: UIViewRepresentable {
 
     func updateUIView(_ view: ARView, context: Context) {
         let coordinator = context.coordinator
-        if let model, coordinator.animator == nil {
-            coordinator.stand.addChild(model.root)
-            coordinator.animator = CharacterAnimator(rest: model.rest, shapes: model.shapes)
+        if let renderer, coordinator.updates == nil {
+            coordinator.stand.addChild(renderer.root)
             let sample = sample
-            coordinator.updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak coordinator] _ in
-                MainActor.assumeIsolated { coordinator?.draw(model, sample) }
+            coordinator.updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak renderer] _ in
+                MainActor.assumeIsolated {
+                    let now = ProcessInfo.processInfo.systemUptime * 1000
+                    renderer?.show(sample.frame(at: now), at: now)
+                }
             }
         }
         coordinator.stand.orientation = simd_quatf(angle: turn * .pi / 180, axis: SIMD3(0, 1, 0))

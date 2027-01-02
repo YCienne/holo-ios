@@ -6,7 +6,9 @@ import UIKit
 @MainActor
 final class PointsRenderer: Renderer {
     let root = Entity()
+    var isIdle: Bool { animator.isIdle }
 
+    private var animator = FigureAnimator()
     private let dots: [Part]
     private let limbs: [Part]
     private let head = Head()
@@ -24,7 +26,8 @@ final class PointsRenderer: Renderer {
         root.addChild(head.entity)
     }
 
-    func show(_ pose: FigurePose) {
+    func show(_ frame: PoseFrame?, at now: Double) {
+        let pose = animator.update(with: frame, at: now)
         for (part, dot) in zip(dots, pose.dots) {
             part.opacity = dot.opacity
             part.entity.position = dot.position

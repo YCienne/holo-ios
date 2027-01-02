@@ -3,7 +3,7 @@ import Testing
 
 @Suite("Moving a realistic face and head")
 struct CharacterAnimatorTests {
-    private static let second = Float(1) / 60
+    private static let drawInterval = 1000.0 / 60
     private let turned = Rotation.around(SIMD3(0, 1, 0), by: 0.6)
     private var animator: CharacterAnimator
 
@@ -26,9 +26,17 @@ struct CharacterAnimatorTests {
         PoseFrame(seq: 0, time: 0, head: head, face: face, joints: joints)
     }
 
-    private func settle(_ animator: inout CharacterAnimator, _ frame: PoseFrame?) -> CharacterPose {
-        for _ in 0..<60 { _ = animator.update(with: frame, seconds: Self.second) }
-        return animator.update(with: frame, seconds: Self.second)
+    /// Shows a new frame like `frame` each time, for a second.
+    private func settle(
+        _ animator: inout CharacterAnimator, _ frame: PoseFrame, from start: Double = 0
+    ) -> CharacterPose {
+        var frame = frame
+        var pose = animator.update(with: frame, at: start)
+        for now in stride(from: start, to: start + 1000, by: Self.drawInterval) {
+            frame.seq += 1
+            pose = animator.update(with: frame, at: now)
+        }
+        return pose
     }
 
     private func isClose(_ a: SIMD4<Float>, _ b: SIMD4<Float>) -> Bool {
@@ -61,9 +69,9 @@ struct CharacterAnimatorTests {
 
         // `head` is still sent, but means nothing without a face.
         let lost = frame(head: turned, face: [:])
-        let next = animator.update(with: lost, seconds: Self.second)
+        let next = animator.update(with: lost, at: 1000)
         #expect((next.face["jawOpen"] ?? 0) > 0.2) // Not in one jump.
-        let neutral = settle(&animator, lost)
+        let neutral = settle(&animator, lost, from: 1000)
         #expect(isClose(neutral.head, Rotation.none))
         #expect(neutral.face.values.allSatisfy { $0 < 0.001 })
     }
@@ -87,10 +95,39 @@ struct CharacterAnimatorTests {
         #expect(abs((pose.face["jawOpen"] ?? 0) - 0.8) < 0.001)
     }
 
+    @Test("Holds the body, rests the face and breathes when nothing new arrives")
+    func idles() throws {
+        var animator = animator
+        var raised = PoseFrame.resting.joints
+        raised[.leftElbow] = Joint(position: SIMD3(0.18, 0.8, 0), visibility: 1)
+        let last = frame(head: turned, face: ["jawOpen": 0.7], joints: raised)
+        let moving = settle(&animator, last)
+        #expect(!animator.isIdle)
+
+        // Nothing at all, as while a new connection replaces a lost one.
+        var poses: [CharacterPose] = []
+        for now in stride(from: 1000, to: 6000, by: Self.drawInterval) { poses.append(animator.update(with: nil, at: now)) }
+        #expect(animator.isIdle)
+        let idle = try #require(poses.last)
+        #expect(isClose(try #require(idle.bones[.leftUpperArm]), try #require(moving.bones[.leftUpperArm])))
+        #expect(isClose(idle.head, Rotation.none))
+        #expect((idle.face["jawOpen"] ?? 1) < 0.001)
+        let leans = poses.compactMap { $0.bones[.spine]?.x }
+        #expect((leans.max() ?? 0) - (leans.min() ?? 0) > 0.015)
+    }
+
+    @Test("Starts in the pose they are in")
+    func startsInPose() {
+        var animator = animator
+        let pose = animator.update(with: frame(head: turned, face: ["jawOpen": 0.7]), at: 5000)
+        #expect(isClose(pose.head, turned))
+        #expect(abs((pose.face["jawOpen"] ?? 0) - 0.7) < 0.001)
+    }
+
     @Test("Stands neutral before anything has arrived")
     func nothingYet() {
         var animator = animator
-        let pose = animator.update(with: nil, seconds: Self.second)
+        let pose = animator.update(with: nil, at: 0)
         #expect(pose.bones.count == Bone.allCases.count)
         #expect(pose.head == Rotation.none)
         #expect(pose.face.values.allSatisfy { $0 == 0 })

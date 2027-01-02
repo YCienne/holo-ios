@@ -102,7 +102,6 @@ private struct FigureView: UIViewRepresentable {
     @MainActor
     final class Coordinator {
         let renderer: any Renderer = PointsRenderer()
-        var animator = FigureAnimator()
         var updates: (any Cancellable)?
     }
 
@@ -124,7 +123,7 @@ private struct FigureView: UIViewRepresentable {
             MainActor.assumeIsolated {
                 guard let coordinator else { return }
                 let now = ProcessInfo.processInfo.systemUptime * 1000
-                coordinator.renderer.show(coordinator.animator.update(with: sample.frame(at: now), at: now))
+                coordinator.renderer.show(sample.frame(at: now), at: now)
             }
         }
         return view
