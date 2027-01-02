@@ -48,6 +48,19 @@ public enum Rotation {
         return SIMD4(axis.x, axis.y, axis.z, cos(radians / 2))
     }
 
+    /// The shortest turn from one direction to another, whatever their lengths.
+    public static func aim(_ from: SIMD3<Float>, at to: SIMD3<Float>) -> SIMD4<Float> {
+        let lengths = length(from) * length(to)
+        guard lengths.isFinite, lengths > 1e-8 else { return none }
+        let cosine = (from * to).sum() / lengths
+        // Exactly opposite: every sideways axis is as short, so take any.
+        guard cosine > -0.999_999 else {
+            let sideways = abs(from.x) > abs(from.z) ? SIMD3(-from.y, from.x, 0) : SIMD3(0, -from.z, from.y)
+            return normalized(SIMD4(sideways, 0))
+        }
+        return normalized(SIMD4(cross(from, to) / lengths, 1 + cosine))
+    }
+
     /// Both turns as one: `second` after `first`.
     public static func combine(_ second: SIMD4<Float>, after first: SIMD4<Float>) -> SIMD4<Float> {
         let a = second, b = first

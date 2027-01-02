@@ -48,7 +48,7 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 The selfie, the GLB and the USDZ are never committed, because this repository is public. Without them the app still builds, and shows the points figure.
 
 - [x] 1. Prove the path. I make my character from a selfie at Avaturn and give you the GLB file. Check its skeleton, its ARKit face shapes, its size and its textures. Convert it to USDZ with a script that runs Blender in the background, load it through xtool on my iPhone, lift an arm and blink. If the face shapes are missing, stop and tell me. (review)
-- [ ] 2. `HoloCore`: joint positions to bone rotations, carrying over the logic and tests of the web app's `avatar/retarget.ts`.
+- [x] 2. `HoloCore`: joint positions to bone rotations, carrying over the logic and tests of the web app's `avatar/retarget.ts`.
 - [ ] 3. The 52 face scores and the head rotation drive its face and head. (review)
 - [ ] 4. A `RealisticRenderer` behind the `Renderer` protocol, in the room on a live call at real size. Keep the points figure as a backup. Legs that aren't visible stand still. (review)
 - [ ] 5. An optimised build. Measure frame rate and heat over three minutes, and reduce the character's detail if needed. (review)
