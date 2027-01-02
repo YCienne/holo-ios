@@ -32,6 +32,7 @@ final class RoomScene: NSObject {
     /// Starts the camera, and draws the pose that `movement` gives for each
     /// moment, in milliseconds.
     func start(showing movement: @escaping @MainActor (Double) -> PoseFrame?) {
+        guard updates == nil else { return } // Already running.
         guard ARWorldTrackingConfiguration.isSupported else {
             hint = .unavailable
             return
