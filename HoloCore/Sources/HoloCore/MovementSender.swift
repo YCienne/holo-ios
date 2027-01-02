@@ -37,20 +37,32 @@ public struct MovementSender: Sendable {
     public static let framesPerSecond = 30.0
 
     public var hologram = HologramState.on
-    private var limiter = FrameLimiter(perSecond: framesPerSecond, tolerance: 250 / framesPerSecond)
+    /// Our step on the weak network ladder. Movement gives way before the voice.
+    public var quality = QualityLevel.normal {
+        didSet {
+            guard quality != oldValue else { return }
+            limiter = Self.limiter(perSecond: quality == .reduced ? Self.framesPerSecond / 2 : Self.framesPerSecond)
+        }
+    }
+    private var limiter = limiter(perSecond: framesPerSecond)
     /// Keeps counting while the hologram is off, as the protocol asks.
     private var seq = 0
 
     public init() {}
 
+    private static func limiter(perSecond: Double) -> FrameLimiter {
+        FrameLimiter(perSecond: perSecond, tolerance: 250 / framesPerSecond)
+    }
+
     /// The message to send now, or nil when nothing may be sent: the hologram is
-    /// off, or the last frame was too recent. The face is only read when it will
+    /// off, the network is too weak, or the last frame was too recent. The face is only read when it will
     /// be sent, because reading it costs time and heat.
     public mutating func message(
         at time: Double, joints: [JointName: Joint] = [:], reading readFace: () -> FaceReading
     ) throws -> String? {
-        guard hologram == .on, limiter.allows(time) else { return nil }
+        guard hologram == .on, quality != .frozen, limiter.allows(time) else { return nil }
         let face = readFace()
+        let joints = quality == .reduced ? BodyReading.withoutLegs(joints) : joints
         let frame = PoseFrame(seq: seq, time: time, head: face.head, face: face.scores, joints: joints)
         seq += 1
         return try frame.encoded()

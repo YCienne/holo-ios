@@ -1,7 +1,7 @@
 import HoloCore
 import SwiftUI
 
-/// The first screen: type a room code and join that room.
+/// The first screen: start a call, or type a room code to join one.
 struct JoinView: View {
     @State private var session = RoomSession()
     @State private var typedCode = ""
@@ -27,7 +27,7 @@ struct JoinView: View {
             Text("Holo")
                 .font(.largeTitle.bold())
 
-            TextField("Room code", text: $typedCode)
+            TextField("Room code or link", text: $typedCode)
                 .font(.title2.monospaced())
                 .multilineTextAlignment(.center)
                 .textFieldStyle(.roundedBorder)
@@ -46,6 +46,22 @@ struct JoinView: View {
                 Button("Join", action: join)
                     .buttonStyle(.borderedProminent)
                     .disabled(typedCode.isEmpty)
+                Button("Start a call") {
+                    codeIsInvalid = false
+                    codeIsFocused = false
+                    session.startCall()
+                }
+                .buttonStyle(.bordered)
+            }
+
+            if session.state == .waitingForPeer, let room = session.room {
+                Text(room.text)
+                    .font(.title.monospaced().bold())
+                    .textSelection(.enabled)
+                if let link = room.inviteLink {
+                    ShareLink("Invite someone", item: link)
+                        .buttonStyle(.borderedProminent)
+                }
             }
 
             HStack(spacing: 8) {
@@ -86,7 +102,7 @@ struct JoinView: View {
     private var message: String {
         if codeIsInvalid { return "Room codes have 6 letters and numbers, without 0, O, 1, I or L." }
         return switch session.state {
-        case .idle: "Type the code from the other person."
+        case .idle: "Start a call, or type the code from the other person."
         case .connecting: "Connecting…"
         case .wakingServer: "The server is waking up. This can take about a minute."
         case .waitingForPeer: "Waiting for the other person"
@@ -100,6 +116,7 @@ struct JoinView: View {
         case .failed(.connectionLost): "The connection to the server was lost. Try joining again."
         case .failed(.callNotConnected): "The call couldn't connect. Try joining again."
         case .failed(.callLost): "The call was lost. Try joining again."
+        case .failed(.tooManyRooms): "That's a lot of new calls. Wait a minute, then try again."
         case .failed(.rejected): "The server couldn't let you in. Try again."
         }
     }

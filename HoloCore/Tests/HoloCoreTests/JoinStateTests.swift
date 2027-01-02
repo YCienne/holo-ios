@@ -69,7 +69,8 @@ struct JoinStateTests {
     func callFails() {
         let offer = JoinEvent.message(.offer(sdp: "v=0"))
         #expect(state(after: .started, .joinSent, offer, .peerConnection(.failed)) == .failed(.callNotConnected))
-        #expect(state(after: .started, .joinSent, offer, .peerConnection(.connected), .peerConnection(.failed)) == .failed(.callLost))
+        #expect(state(after: .started, .joinSent, offer, .peerConnection(.connected), .peerConnection(.failed)) == .interrupted)
+        #expect(state(after: .started, .joinSent, offer, .peerConnection(.connected), .peerConnection(.failed), .gaveUp) == .failed(.callLost))
         #expect(state(after: .started, .joinSent, offer, .message(.peerLeft), .peerConnection(.failed)) == .waitingForPeer)
     }
 
@@ -84,7 +85,9 @@ struct JoinStateTests {
 
     @Test("Sets up the call again when the other person rejoins")
     func peerRejoins() {
-        #expect(state(after: .started, .joinSent, .message(.peerJoined), .peerConnection(.connected), .message(.peerJoined)) == .peerHere)
+        #expect(state(after: .started, .joinSent, .message(.peerJoined), .peerConnection(.connected), .message(.peerJoined)) == .interrupted)
+        // A failed attempt doesn't end it: there may be time for another.
+        #expect(state(after: .started, .joinSent, .message(.peerJoined), .peerConnection(.connected), .message(.peerJoined), .peerConnection(.failed)) == .interrupted)
     }
 
     @Test("Ends when the other person hangs up, whatever follows", arguments: [

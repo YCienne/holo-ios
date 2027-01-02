@@ -8,7 +8,7 @@ public enum JoinState: Equatable, Sendable {
     /// The other person is in the room, and the call is being set up.
     case peerHere
     case inCall
-    /// The call dropped, and may come back by itself.
+    /// The call dropped, and we are trying to get it back.
     case interrupted
     /// The other person hung up.
     case ended
@@ -23,6 +23,8 @@ public enum JoinFailure: Equatable, Sendable {
     /// The two devices found no way to reach each other.
     case callNotConnected
     case callLost
+    /// The server limits how many rooms one address can make in a minute.
+    case tooManyRooms
     /// The server sent an error this app doesn't know.
     case rejected
 }
@@ -43,6 +45,9 @@ public enum JoinEvent: Equatable, Sendable {
     /// The connection ended, or never opened.
     case closed
     case peerConnection(PeerConnectionState)
+    /// The call dropped and didn't come back in time.
+    case gaveUp
+    case tooManyRooms
     /// They sent `bye`, so the call is over and isn't coming back.
     case peerHungUp
     case left
@@ -79,6 +84,10 @@ extension JoinState {
             handle(message)
         case .peerConnection(let connection):
             handle(connection)
+        case .gaveUp:
+            self = .failed(.callLost)
+        case .tooManyRooms:
+            self = .failed(.tooManyRooms)
         case .peerHungUp:
             self = .ended
         case .closed:
@@ -113,7 +122,7 @@ extension JoinState {
             if self == .inCall { self = .interrupted }
         case .failed:
             if isCallUp {
-                self = .failed(.callLost)
+                self = .interrupted // `Reconnection` decides when it's over.
             } else if self == .peerHere {
                 self = .failed(.callNotConnected)
             }
@@ -123,9 +132,9 @@ extension JoinState {
     private mutating func handle(_ message: ServerMessage) {
         switch message {
         case .peerJoined, .offer:
-            // During a call this means they rejoined, and a new connection
-            // replaces the old one.
-            self = .peerHere
+            // During a call this means that one of us rejoined, and a new
+            // connection replaces the old one.
+            self = isCallUp ? .interrupted : .peerHere
         case .peerLeft, .roomFull, .error:
             // Only about the server, so a call that is up carries on.
             guard !isCallUp else { return }
