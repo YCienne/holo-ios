@@ -10,6 +10,7 @@ struct CallView: View {
     @State private var tracker = BodyTracker()
     @State private var meter = CallMeter()
     @State private var wantsHologram = true
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         figure
@@ -22,6 +23,9 @@ struct CallView: View {
             }
             // No camera means no movement to send, so tell them.
             .onChange(of: canSendHologram) { updateTracking() }
+            // iOS stops the cameras when the screen locks or another app comes
+            // in front, so say that the hologram is off. The voices carry on.
+            .onChange(of: phase == .background) { updateTracking() }
             .onDisappear {
                 meter.stop()
                 tracker.stop()
@@ -43,6 +47,9 @@ struct CallView: View {
         VStack(spacing: 8) {
             if let notice = session.peer.notice(in: session.state, isIdle: room.isIdle) {
                 label(text(for: notice))
+            }
+            if session.state == .inCall, session.quality == .frozen {
+                label("Your connection is weak. They can hear you, but don't see you move.")
             }
             if session.microphone == .refused {
                 label("They can't hear you. Tap the microphone button to allow it in Settings.")
@@ -99,7 +106,7 @@ struct CallView: View {
     /// nothing at all. Turning it off stops the front camera first, then the
     /// sending, and only then tells the other person.
     private func updateTracking() {
-        guard wantsHologram, canSendHologram else {
+        guard wantsHologram, canSendHologram, phase != .background else {
             room.stopTrackingFace()
             tracker.stop()
             session.setHologram(.off)

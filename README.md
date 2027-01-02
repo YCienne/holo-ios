@@ -1,16 +1,16 @@
 # Holo for iPhone
 
 Holo is a call app in which each person appears to the other as a live 3D figure instead of a video
-feed. This is the native iPhone app. It will join the same calls as the
-[Holo web app](https://github.com/YCienne/Holo) and stand the other person, life-size, in your room.
+feed. This is the native iPhone app. It joins the same calls as the
+[Holo web app](https://github.com/YCienne/Holo) and stands the other person, life-size, in your room.
 
 Camera video never leaves the phone: only movement data and voice are sent, and neither is stored.
 
 ## Status
 
-Early development. The app can join a call by its room code, play the other person's voice, and stand
-them in your room as a life-size figure that moves with them: made of points, or a realistic person
-if you [add one](#the-realistic-character-optional). It sends your voice, and the movement of your
+Early development. The app can start a call and share its link, or join one by its room code. It plays
+the other person's voice, and stands them in your room as a life-size figure that moves with them:
+made of points, or a realistic person if you [add one](#the-realistic-character-optional). It sends your voice, and the movement of your
 head and face. To send your whole body, stand the iPhone upright, tap the standing person and step
 back: the other person then appears on a plain background, because the iPhone can't show your room
 and follow your body at the same time. Phases, gates and tasks are in
@@ -18,7 +18,12 @@ and follow your body at the same time. Phases, gates and tasks are in
 
 To connect a call, the app sends the signalling server a random ID made for that call. It also sends
 your phone's network addresses, which the server passes on to the other person. During the call, it
-tells the other person's device whether your hologram is on, and when you hang up.
+tells the other person's device whether your hologram is on, how much movement your network allows,
+and when you hang up.
+
+If a call drops, the app tries to get it back for 30 seconds. On a weak network it sends less
+movement, and then none, to keep the voices clear. When you lock the iPhone or switch to another app,
+your hologram turns off and the voices carry on.
 
 ## What you need
 

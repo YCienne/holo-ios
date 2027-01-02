@@ -355,6 +355,10 @@ extension RoomScene: @preconcurrency ARSessionDelegate {
         onFace(time) { FaceTracker.read(frame) }
     }
 
+    /// After a phone call or a locked screen, finds the same room again, so the
+    /// figure stands where it stood.
+    func sessionShouldAttemptRelocalization(_ session: ARSession) -> Bool { true }
+
     func session(_ session: ARSession, didAdd anchors: [ARAnchor]) {
         if anchors.contains(where: { $0 is ARPlaneAnchor }) { updateHint() }
     }

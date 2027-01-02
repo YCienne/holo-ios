@@ -6,6 +6,10 @@
     <string>Holo uses the camera to show the other person standing in your room. The video never leaves your iPhone.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Holo sends your voice to the person you're in a call with. It's never recorded.</string>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+    </array>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Holo connects directly to the other person when you're on the same network.</string>
 </dict>

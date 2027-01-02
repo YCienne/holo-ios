@@ -10,8 +10,13 @@ final class RoomSession {
     private static let slowServerDelay = Duration.seconds(3)
     /// Closing straight after `bye` could drop it before it's on its way.
     private static let goodbyeDelay = Duration.milliseconds(250)
+    /// WebRTC can't be told that the other side has no more candidates, and
+    /// without that it can wait for one forever.
+    private static let connectLimit = Duration.seconds(30)
 
     private(set) var state = JoinState.idle
+    /// The room we are in or joining, to invite the other person to.
+    private(set) var room: RoomCode?
     /// Whether the call has connected, and isn't over yet. It stays true while
     /// a dropped call comes back, so the figure keeps its place.
     private(set) var isInCall = false
@@ -20,6 +25,8 @@ final class RoomSession {
     private(set) var microphone = Microphone.on
     /// Whether we send our own movement.
     private(set) var hologram = HologramState.on
+    /// How much movement we send, for how well the network copes.
+    private(set) var quality = QualityLevel.normal
     /// How many movement frames arrive each second.
     private(set) var movementRate = 0
 
@@ -29,6 +36,11 @@ final class RoomSession {
     @ObservationIgnored private var peerConnection: PeerConnection?
     @ObservationIgnored private var movementSender = MovementSender()
     @ObservationIgnored private var attempt: Task<Void, Never>?
+    /// Handles the server's messages on `client`.
+    @ObservationIgnored private var serving: Task<Void, Never>?
+    @ObservationIgnored private var reconnection = Reconnection()
+    @ObservationIgnored private var reconnectTimer: Task<Void, Never>?
+    @ObservationIgnored private var connectTimer: Task<Void, Never>?
     @ObservationIgnored private var slowNotice: Task<Void, Never>?
     @ObservationIgnored private var peerEvents: Task<Void, Never>?
     @ObservationIgnored private var rateUpdates: Task<Void, Never>?
@@ -40,12 +52,19 @@ final class RoomSession {
     @ObservationIgnored private var identity: (room: RoomCode, clientID: UUID)?
 
     func join(_ room: RoomCode) {
-        stop()
-        let clientID = identity.flatMap { $0.room == room ? $0.clientID : nil } ?? UUID()
-        identity = (room, clientID)
+        start { _ in room }
+    }
 
+    /// Makes a new room and waits there for the other person.
+    func startCall() {
+        start { try await $0.createRoom() }
+    }
+
+    private func start(in findRoom: @escaping @MainActor (SignallingServer) async throws -> RoomCode) {
+        stop()
+        room = nil
         state.handle(.started)
-        attempt = Task { await run(room, as: clientID) }
+        attempt = Task { await run(findRoom) }
     }
 
     private func noticeSlowServer() {
@@ -64,6 +83,7 @@ final class RoomSession {
         stop()
         if let goodbye { closeSoon(goodbye) }
         identity = nil
+        room = nil
         state.handle(.left)
         isInCall = false
     }
@@ -73,10 +93,19 @@ final class RoomSession {
         attempt = nil
         slowNotice?.cancel()
         slowNotice = nil
-        client?.close()
-        client = nil
+        reconnectTimer?.cancel()
+        reconnectTimer = nil
+        reconnection.connected()
+        closeClient()
         closeLeavingConnection()
         closePeerConnection()
+    }
+
+    private func closeClient() {
+        serving?.cancel()
+        serving = nil
+        client?.close()
+        client = nil
     }
 
     private func closeSoon(_ connection: PeerConnection) {
@@ -99,6 +128,8 @@ final class RoomSession {
         peerEvents = nil
         rateUpdates?.cancel()
         rateUpdates = nil
+        connectTimer?.cancel()
+        connectTimer = nil
         movementRate = 0
         peer = PeerStatus()
         peerConnection?.close()
@@ -112,7 +143,7 @@ final class RoomSession {
 
     /// Milliseconds from one phone to the other: half the time there and back.
     func networkDelay() async -> Double? {
-        await peerConnection?.roundTripTime().map { $0 / 2 }
+        await peerConnection?.networkReading().roundTrip.map { $0 / 2 }
     }
 
     /// How long playback waits to keep movement even, in milliseconds.
@@ -152,7 +183,7 @@ final class RoomSession {
         peerConnection?.isMuted = isMuted
     }
 
-    private func run(_ room: RoomCode, as clientID: UUID) async {
+    private func run(_ findRoom: @MainActor (SignallingServer) async throws -> RoomCode) async {
         do {
             // First, because the call is set up differently without it.
             let isAllowed = await Microphone.isAllowed()
@@ -164,14 +195,37 @@ final class RoomSession {
             try Task.checkCancellation()
             slowNotice?.cancel() // It's awake, so any wait from here isn't that.
 
+            let room = try await findRoom(server)
+            try Task.checkCancellation()
+            self.room = room
+            let clientID = identity.flatMap { $0.room == room ? $0.clientID : nil } ?? UUID()
+            identity = (room, clientID)
+
             // Before joining, because an offer can arrive straight after.
             iceServers = try await server.iceServers()
             try Task.checkCancellation()
 
-            let client = try SignallingClient(server: server, room: room)
-            self.client = client
-            defer { client.close() }
+            try enter(room, as: clientID)
+        } catch SignallingServer.Failure.tooManyRequests {
+            handle(.tooManyRooms)
+        } catch {
+            log(error, while: "connecting")
+            handle(.closed)
+        }
+    }
 
+    /// Enters the room, at first or again. The server gives us back our place
+    /// for the same ID.
+    private func enter(_ room: RoomCode, as clientID: UUID) throws {
+        closeClient()
+        let client = try SignallingClient(server: server, room: room)
+        self.client = client
+        serving = Task { await serve(client, as: clientID) }
+    }
+
+    private func serve(_ client: SignallingClient, as clientID: UUID) async {
+        defer { client.close() }
+        do {
             // Listen while `join` is still being sent: for a wrong code the
             // server answers and closes at once, and we'd miss the reason.
             let joining = Task { await sendJoin(as: clientID, over: client) }
@@ -181,13 +235,89 @@ final class RoomSession {
                 let message = try await client.nextMessage()
                 try Task.checkCancellation()
                 handle(.message(message))
+                // The server restarted and forgot the room, so trying again is
+                // no use.
+                if reconnection.isActive, case .error("room-not-found", _) = message { giveUp() }
                 // One message at a time: a candidate must not overtake the
                 // offer it belongs to.
                 await respond(to: message, over: client)
             }
         } catch {
-            log(error, while: "connecting or listening")
+            log(error, while: "listening")
+            guard !Task.isCancelled, client === self.client else { return }
+            self.client = nil
             handle(.closed)
+            reconnection.serverClosed(at: MovementFeed.now)
+            waitForReconnection()
+        }
+    }
+
+    // MARK: Getting a dropped call back
+
+    /// Keeps a timer for the next thing to do, if there is one.
+    private func waitForReconnection() {
+        reconnectTimer?.cancel()
+        reconnectTimer = nil
+        guard let due = reconnection.nextDue else { return }
+        reconnectTimer = Task {
+            try? await Task.sleep(for: .milliseconds(max(0, due - MovementFeed.now)))
+            guard !Task.isCancelled else { return }
+            reconnectTimer = nil // So that what follows doesn't cancel itself.
+            switch reconnection.due(at: MovementFeed.now) {
+            case .rejoin: rejoin()
+            case .giveUp: giveUp()
+            case nil: break
+            }
+            waitForReconnection()
+        }
+    }
+
+    private func rejoin() {
+        guard let identity else { return }
+        do {
+            try enter(identity.room, as: identity.clientID)
+        } catch {
+            log(error, while: "rejoining")
+        }
+    }
+
+    private func giveUp() {
+        reconnection.connected()
+        handle(.gaveUp)
+    }
+
+    private func connectionChanged(to state: PeerConnectionState) {
+        guard !Task.isCancelled else { return }
+        let wasInCall = isInCall
+        handle(.peerConnection(state))
+        switch state {
+        case .connected:
+            connectTimer?.cancel()
+            reconnection.connected()
+        // Before the first connection there's no call to get back.
+        case .disconnected where wasInCall: reconnection.disconnected(at: MovementFeed.now)
+        case .failed where wasInCall: reconnection.failed(at: MovementFeed.now)
+        case .disconnected, .failed: return
+        }
+        waitForReconnection()
+    }
+
+    /// Call before answering someone who is setting up a new connection.
+    private func prepareForPeer() async throws {
+        guard isInCall else { return }
+        reconnection.peerReturned(at: MovementFeed.now)
+        waitForReconnection()
+        // The relay's login can run out during a long call.
+        if let servers = await server.refreshedIceServers() { iceServers = servers }
+        try Task.checkCancellation()
+    }
+
+    private func limitConnecting(_ connection: PeerConnection) {
+        connectTimer = Task {
+            try? await Task.sleep(for: Self.connectLimit)
+            guard !Task.isCancelled, connection === peerConnection, state == .peerHere else { return }
+            connectTimer = nil
+            connectionChanged(to: .failed)
         }
     }
 
@@ -208,6 +338,7 @@ final class RoomSession {
         do {
             switch message {
             case .offer(let sdp):
+                try await prepareForPeer()
                 let connection = try replacePeerConnection()
                 let answer = try await connection.createAnswer(to: sdp)
                 try Task.checkCancellation()
@@ -216,6 +347,7 @@ final class RoomSession {
                 listen(to: connection, over: client)
             case .peerJoined:
                 // Whoever was in the room first makes the offer.
+                try await prepareForPeer()
                 let connection = try replacePeerConnection()
                 let offer = try await connection.createOffer()
                 try Task.checkCancellation()
@@ -235,8 +367,11 @@ final class RoomSession {
         } catch {
             log(error, while: "setting up the call")
             switch message {
-            case .offer, .peerJoined, .answer: handle(.peerConnection(.failed))
-            default: break // The call can still connect without one candidate.
+            case .offer, .peerJoined: connectionChanged(to: .failed)
+            case .answer where !isInCall: connectionChanged(to: .failed)
+            // While reconnecting, an answer can be for a connection that has just
+            // been replaced. And a call can connect without one candidate.
+            default: break
             }
         }
     }
@@ -247,6 +382,8 @@ final class RoomSession {
         let connection = try PeerConnection(iceServers: iceServers, sendsVoice: microphone != .refused)
         connection.isMuted = microphone == .muted // Also after they rejoin.
         peerConnection = connection
+        setQuality(.normal) // What we know is about the old connection.
+        limitConnecting(connection)
         return connection
     }
 
@@ -259,10 +396,11 @@ final class RoomSession {
                 guard !Task.isCancelled else { return }
                 switch event {
                 case .state(let state):
-                    handle(.peerConnection(state))
+                    connectionChanged(to: state)
                 case .controlOpened:
                     // They assume it's on until told otherwise.
                     connection.send(.hologram(hologram))
+                    if quality != .normal { connection.send(.quality(quality)) }
                 case .control(let message):
                     peer.handle(message)
                     if message == .bye { handle(.peerHungUp) }
@@ -279,6 +417,7 @@ final class RoomSession {
 
     private func measureMovement(on connection: PeerConnection) {
         rateUpdates = Task {
+            var ladder = NetworkLadder()
             let clock = ContinuousClock()
             var start = clock.now
             while !Task.isCancelled {
@@ -287,8 +426,22 @@ final class RoomSession {
                 let now = clock.now
                 movementRate = connection.movement.rate(over: now - start)
                 start = now
+
+                let reading = await connection.networkReading()
+                guard !Task.isCancelled else { return }
+                guard state == .inCall else { continue } // It says nothing then.
+                ladder.add(reading)
+                setQuality(ladder.level)
             }
         }
+    }
+
+    /// Changes what we send first, and then says so.
+    private func setQuality(_ level: QualityLevel) {
+        guard level != quality else { return }
+        quality = level
+        movementSender.quality = level
+        if state == .inCall { peerConnection?.send(.quality(level)) }
     }
 
     // MARK: Events
