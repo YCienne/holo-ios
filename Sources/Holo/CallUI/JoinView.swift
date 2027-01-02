@@ -9,6 +9,10 @@ struct JoinView: View {
     @FocusState private var codeIsFocused: Bool
 
     var body: some View {
+        NavigationStack { form }
+    }
+
+    private var form: some View {
         VStack(spacing: 24) {
             Text("Holo")
                 .font(.largeTitle.bold())
@@ -51,6 +55,11 @@ struct JoinView: View {
         }
         .controlSize(.large)
         .padding()
+        .toolbar {
+            if !session.state.isActive {
+                NavigationLink("Figure") { FigurePreview() }
+            }
+        }
         // A locked phone drops the call, and listening involves no touches.
         .onChange(of: session.state.isActive) { _, isActive in
             UIApplication.shared.isIdleTimerDisabled = isActive
