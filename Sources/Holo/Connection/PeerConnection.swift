@@ -12,8 +12,6 @@ final class PeerConnection {
         /// We can send on `control` from now on.
         case controlOpened
         case control(ControlMessage)
-        /// A message arrived on `movement`. Its contents aren't read yet.
-        case movementMessage
     }
 
     enum Failure: Error {
@@ -25,6 +23,9 @@ final class PeerConnection {
     /// What happens on the connection, in order. Events wait here until
     /// someone reads them, and the stream ends when the connection closes.
     let events: AsyncStream<Event>
+    /// The other person's movement. It doesn't go through `events`, because
+    /// only the newest matters.
+    let movement: MovementFeed
 
     private let factory: RTCPeerConnectionFactory
     private let connection: RTCPeerConnection
@@ -40,7 +41,8 @@ final class PeerConnection {
         }
 
         let (events, continuation) = AsyncStream.makeStream(of: Event.self)
-        let channels = DataChannelObserver(continuation)
+        let movement = MovementFeed()
+        let channels = DataChannelObserver(continuation, movement: movement)
         let observer = Observer(continuation, channels: channels)
         // No video encoder or decoder: Holo never sends or shows a video.
         let factory = RTCPeerConnectionFactory(
@@ -56,6 +58,7 @@ final class PeerConnection {
 
         self.events = events
         self.observer = observer
+        self.movement = movement
         self.channels = channels
         self.factory = factory
         self.connection = connection

@@ -3,6 +3,7 @@
 /// Safe to log: session descriptions and candidates contain IP addresses, so
 /// this never carries a message's fields.
 public enum MessageError: Error, Equatable, Sendable {
+    case tooLarge
     case notJSON
     case missingType
     case unknownType(String)
@@ -12,6 +13,7 @@ public enum MessageError: Error, Equatable, Sendable {
 extension MessageError: CustomStringConvertible {
     public var description: String {
         switch self {
+        case .tooLarge: "too large"
         case .notJSON: "not valid JSON"
         case .missingType: "no type field"
         // The other side chose this text, so don't let it flood the log.

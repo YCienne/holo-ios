@@ -9,6 +9,20 @@ struct JoinView: View {
     @FocusState private var codeIsFocused: Bool
 
     var body: some View {
+        Group {
+            if session.isInCall {
+                CallView(session: session)
+            } else {
+                NavigationStack { form }
+            }
+        }
+        // A locked phone drops the call, and listening involves no touches.
+        .onChange(of: session.state.isActive) { _, isActive in
+            UIApplication.shared.isIdleTimerDisabled = isActive
+        }
+    }
+
+    private var form: some View {
         VStack(spacing: 24) {
             Text("Holo")
                 .font(.largeTitle.bold())
@@ -42,18 +56,13 @@ struct JoinView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
             }
-
-            if session.state == .inCall {
-                Text("Movement: \(session.movementRate) a second")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
         }
         .controlSize(.large)
         .padding()
-        // A locked phone drops the call, and listening involves no touches.
-        .onChange(of: session.state.isActive) { _, isActive in
-            UIApplication.shared.isIdleTimerDisabled = isActive
+        .toolbar {
+            if !session.state.isActive {
+                NavigationLink("Figure") { FigurePreview() }
+            }
         }
     }
 
