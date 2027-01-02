@@ -129,14 +129,21 @@ final class RoomSession {
 
     /// Sends our movement, unless the hologram is off or it's too soon.
     /// `time` is when the camera saw it, in milliseconds.
-    func sendMovement(at time: Double, reading readFace: () -> FaceReading) {
+    func sendMovement(at time: Double, joints: [JointName: Joint] = [:], reading readFace: () -> FaceReading) {
         guard state == .inCall, let peerConnection else { return }
         do {
-            guard let message = try movementSender.message(at: time, reading: readFace) else { return }
+            guard let message = try movementSender.message(at: time, joints: joints, reading: readFace) else { return }
             peerConnection.sendMovement(message)
         } catch {
             log(error, while: "encoding movement")
         }
+    }
+
+    /// How loud our voice is, from 0 to 1. Nothing while muted, or the mouth
+    /// would show that we speak.
+    func voiceLoudness() async -> Float {
+        guard microphone == .on else { return 0 }
+        return await peerConnection?.voiceLoudness() ?? 0
     }
 
     func setMuted(_ isMuted: Bool) {

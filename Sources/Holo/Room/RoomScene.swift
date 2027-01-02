@@ -36,6 +36,11 @@ final class RoomScene: NSObject {
     /// Which of the two is shown. The character, as soon as it has loaded.
     private(set) var showsCharacter = false
 
+    /// Whether the figure stands on a plain stage instead of in the room,
+    /// because the iPhone is following our whole body. It can't use both cameras
+    /// that way at once.
+    private(set) var isOnStage = false
+
     /// Counts up with each drawn frame, for measuring.
     @ObservationIgnored private(set) var framesDrawn = 0
 
@@ -53,6 +58,9 @@ final class RoomScene: NSObject {
     // Made when first used: SwiftUI can create spare copies of this object, and
     // an AR view is far too heavy to make for nothing.
     @ObservationIgnored private(set) lazy var view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
+    @ObservationIgnored private(set) lazy var stageView = ARView(frame: .zero, cameraMode: .nonAR, automaticallyConfigureSession: false)
+    @ObservationIgnored private var stage: AnchorEntity?
+    @ObservationIgnored private var movement: (@MainActor (Double) -> PoseFrame?)?
     @ObservationIgnored private lazy var points = PointsRenderer()
     @ObservationIgnored private var character: RealisticRenderer?
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -75,10 +83,53 @@ final class RoomScene: NSObject {
         view.session.delegate = self
         view.session.run(configuration(), options: [.resetTracking, .removeExistingAnchors])
 
-        updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
-            MainActor.assumeIsolated { self?.draw(movement) }
-        }
+        self.movement = movement
+        drawWithUpdates(of: view)
         loadCharacter()
+    }
+
+    private func drawWithUpdates(of view: ARView) {
+        updates?.cancel()
+        updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] _ in
+            MainActor.assumeIsolated { self?.draw() }
+        }
+    }
+
+    // MARK: The stage
+
+    /// Turns the back camera off and shows the figure on a plain background.
+    /// 1 unit stays 1 metre, seen from a few steps away.
+    func enterStage() {
+        guard updates != nil, !isOnStage else { return }
+        isOnStage = true
+        stopTrackingFace()
+        findingFloorEnd?.cancel()
+        view.session.pause()
+
+        let stage = self.stage ?? makeStage()
+        self.stage = stage
+        stage.addChild(renderer.root)
+        drawWithUpdates(of: stageView)
+    }
+
+    /// Back to the room, where the figure stood.
+    func leaveStage() {
+        guard isOnStage else { return }
+        isOnStage = false
+        renderer.root.removeFromParent()
+        spot?.entity.addChild(renderer.root)
+        drawWithUpdates(of: view)
+        updateConfiguration()
+    }
+
+    private func makeStage() -> AnchorEntity {
+        stageView.environment.background = .color(.black)
+        let stage = AnchorEntity(world: .zero)
+        let camera = PerspectiveCamera()
+        camera.look(at: SIMD3(0, 0.95, 0), from: SIMD3(0, 1.2, 2.6), relativeTo: nil)
+        stage.addChild(camera)
+        stageView.scene.addAnchor(stage)
+        return stage
     }
 
     /// Until it's there, and if it can't be loaded, the points figure stands in.
@@ -107,12 +158,14 @@ final class RoomScene: NSObject {
         guard hasCharacter else { return }
         renderer.root.removeFromParent()
         showsCharacter.toggle()
-        spot?.entity.addChild(renderer.root)
+        (isOnStage ? stage : spot?.entity)?.addChild(renderer.root)
     }
 
     func stop() {
         updates?.cancel()
         updates = nil
+        movement = nil
+        isOnStage = false
         onFace = nil
         isTrackingFace = false
         trackingDelay = nil
@@ -158,11 +211,12 @@ final class RoomScene: NSObject {
     private func updateConfiguration() {
         // Without options, the room and the figure stay where they are, and so
         // do the surfaces found so far.
-        if updates != nil { view.session.run(configuration()) }
+        if updates != nil, !isOnStage { view.session.run(configuration()) }
     }
 
     /// The camera's picture size and speed, to show while measuring.
     var cameraFormat: String {
+        if isOnStage { return "on us" }
         guard let format = view.session.configuration?.videoFormat else { return "unknown" }
         return "\(Int(format.imageResolution.width))×\(Int(format.imageResolution.height)) at \(format.framesPerSecond)/s"
     }
@@ -189,12 +243,12 @@ final class RoomScene: NSObject {
         return configuration
     }
 
-    private func draw(_ movement: (Double) -> PoseFrame?) {
+    private func draw() {
         let now = ProcessInfo.processInfo.systemUptime * 1000
         framesDrawn += 1
         // Also before the figure has a place, so that it's ready when it does.
         let renderer = renderer
-        renderer.show(movement(now), at: now)
+        renderer.show(movement?(now), at: now)
         if renderer.isIdle != isIdle { isIdle = renderer.isIdle }
     }
 
@@ -202,7 +256,7 @@ final class RoomScene: NSObject {
 
     /// Stands the figure on the floor at a point on the screen.
     func place(at point: CGPoint) {
-        guard updates != nil, hint != .cameraDenied else { return }
+        guard updates != nil, !isOnStage, hint != .cameraDenied else { return }
         // The nearest surface at that point: a tap on a table must not reach
         // through it to the floor behind.
         guard

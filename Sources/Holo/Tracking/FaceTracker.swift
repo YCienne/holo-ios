@@ -27,6 +27,15 @@ enum FaceTracker {
             scores: scores
         )
     }
+
+    /// From our face to the camera in metres, or nil when no face was found.
+    static func distance(in frame: ARFrame) -> Float? {
+        guard
+            let face = frame.anchors.lazy.compactMap({ $0 as? ARFaceAnchor }).first,
+            face.isTracked
+        else { return nil }
+        return simd_distance(face.transform.columns.3, frame.camera.transform.columns.3)
+    }
 }
 
 extension FaceScore {

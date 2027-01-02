@@ -13,7 +13,7 @@ final class CallMeter {
     @ObservationIgnored private var measurements = CallMeasurements()
     @ObservationIgnored private var work: Task<Void, Never>?
 
-    func start(_ session: RoomSession, _ room: RoomScene) {
+    func start(_ session: RoomSession, _ room: RoomScene, _ body: BodyTracker) {
         stop()
         report = nil
         measurements = CallMeasurements()
@@ -32,7 +32,7 @@ final class CallMeter {
                 let sample = CallSample(
                     framesDrawn: Int((Double(room.framesDrawn - drawn) / seconds).rounded()),
                     movementFrames: session.movementRate,
-                    tracking: room.trackingDelay,
+                    tracking: room.trackingDelay ?? body.delay,
                     network: network,
                     playbackWait: session.playbackWait,
                     heat: Self.heat,
