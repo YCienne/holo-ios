@@ -33,7 +33,7 @@ public struct FigureAnimator: Sendable {
     /// 1 when the legs are drawn, and 0 when the figure ends at the waist.
     private var legs: Float = 0
 
-    private var lastSeq: Int?
+    private var lastFrame: PoseFrame?
     private var lastNewFrame: Double?
     private var lastUpdate: Double?
     private var idleSeconds: Float = 0
@@ -49,16 +49,16 @@ public struct FigureAnimator: Sendable {
         let seconds = Float(min(max(now - (lastUpdate ?? now), 0), 250) / 1000)
         lastUpdate = now
 
-        if let frame, frame.seq != lastSeq {
-            lastSeq = frame.seq
-            lastNewFrame = now
+        if let frame {
+            if frame.seq != lastFrame?.seq { lastNewFrame = now }
+            lastFrame = frame
         }
         isIdle = lastNewFrame.map { now - $0 >= IdleMovement.timeout } ?? true
 
         let isFirst = points.isEmpty && head.opacity == 0
-        // Before they have ever moved there's nothing to hold, so stand still.
-        let frame = frame ?? .resting
-        follow(frame, seconds: isFirst ? .infinity : seconds)
+        // Hold their last pose, also while a new connection replaces a lost one.
+        // Before they have ever moved, stand still.
+        follow(frame ?? lastFrame ?? .resting, seconds: isFirst ? .infinity : seconds)
 
         idleSeconds = isIdle ? idleSeconds + seconds : 0
         return pose(leaning: isIdle ? IdleMovement.lean(after: idleSeconds) : Rotation.none)

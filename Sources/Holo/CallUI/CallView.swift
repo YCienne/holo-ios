@@ -1,0 +1,74 @@
+import ARKit
+import HoloCore
+import RealityKit
+import SwiftUI
+
+/// The call: the other person in my room, with the controls on top.
+struct CallView: View {
+    let session: RoomSession
+    @State private var room = RoomScene()
+
+    var body: some View {
+        RoomView(room: room)
+            .onTapGesture { room.place(at: $0) }
+            .ignoresSafeArea()
+            .overlay(alignment: .top) { labels }
+            .overlay(alignment: .bottom) { controls }
+            .onAppear { room.start(showing: session.movement(at:)) }
+            .onDisappear { room.stop() }
+    }
+
+    private var labels: some View {
+        VStack(spacing: 8) {
+            if let notice = session.peer.notice(in: session.state, isIdle: room.isIdle) {
+                label(text(for: notice))
+            }
+            if let hint = room.hint {
+                label(text(for: hint))
+            }
+        }
+        .padding()
+        .allowsHitTesting(false)
+    }
+
+    private var controls: some View {
+        Button("Leave", role: .destructive) { session.leave() }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding()
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: .capsule)
+    }
+
+    private func text(for notice: PeerStatus.Notice) -> String {
+        switch notice {
+        case .reconnecting: "Reconnecting…"
+        case .hologramPaused: "Hologram paused"
+        case .weakConnection: "Weak connection"
+        case .noMovement: "Waiting for their movement"
+        }
+    }
+
+    private func text(for hint: RoomScene.Hint) -> String {
+        switch hint {
+        case .cameraDenied: "Holo needs the camera to show them in your room. Allow it in Settings. You can still hear them."
+        case .unavailable: "Your room can't be shown right now. You can still hear them."
+        case .lookForFloor: "Point at the floor and move your iPhone slowly"
+        case .tapFloor: "Tap the floor where they should stand"
+        case .thatIsNotTheFloor: "That isn't the floor. Tap the floor instead."
+        }
+    }
+}
+
+private struct RoomView: UIViewRepresentable {
+    let room: RoomScene
+
+    func makeUIView(context: Context) -> ARView { room.view }
+    func updateUIView(_ view: ARView, context: Context) {}
+}

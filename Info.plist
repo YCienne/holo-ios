@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Holo uses the camera to show the other person standing in your room. The video never leaves your iPhone.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Holo connects directly to the other person when you're on the same network.</string>
 </dict>
