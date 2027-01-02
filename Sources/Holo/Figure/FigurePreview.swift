@@ -76,12 +76,19 @@ final class SampleMovement {
         var frame = PoseFrame.resting
         frame.seq = Int(now)
         frame.time = now
-        frame.head = Rotation.around(SIMD3(0, 1, 0), by: 0.5 * wave(every: 5))
+        // Looks left and right, and nods.
+        frame.head = Rotation.combine(
+            Rotation.around(SIMD3(0, 1, 0), by: 0.5 * wave(every: 5)),
+            after: Rotation.around(SIMD3(1, 0, 0), by: 0.15 * wave(every: 3))
+        )
         let isBlinking = seconds.truncatingRemainder(dividingBy: 3) < 0.15
         frame.face = [
             "jawOpen": max(0, wave(every: 0.7)) * 0.6,
             "eyeBlinkLeft": isBlinking ? 1 : 0, "eyeBlinkRight": isBlinking ? 1 : 0,
             "mouthSmileLeft": max(0, wave(every: 8)), "mouthSmileRight": max(0, wave(every: 8)),
+            "browInnerUp": max(0, wave(every: 6)),
+            "eyeLookOutLeft": max(0, wave(every: 4)), "eyeLookInRight": max(0, wave(every: 4)),
+            "eyeLookInLeft": max(0, -wave(every: 4)), "eyeLookOutRight": max(0, -wave(every: 4)),
         ]
         frame.joints[.leftElbow]?.position = SIMD3(0.4, 0.4, 0.1)
         frame.joints[.leftWrist]?.position = SIMD3(0.45 + 0.1 * wave(every: 1.2), 0.65, 0.15)
