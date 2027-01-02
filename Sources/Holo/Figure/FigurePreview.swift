@@ -6,6 +6,34 @@ import SwiftUI
 /// Shows the figure on a plain background with made-up movement, so it can be
 /// looked at without a call or the camera.
 struct FigurePreview: View {
+    private enum Kind: Hashable { case points, character }
+
+    @State private var kind = Kind.points
+
+    var body: some View {
+        Group {
+            if kind == .character, let url = CharacterModel.url {
+                CharacterPreview(url: url)
+            } else {
+                PointsPreview()
+            }
+        }
+        .toolbar {
+            // Only when the app was built with a character.
+            if CharacterModel.url != nil {
+                Picker("Figure", selection: $kind) {
+                    Text("Points").tag(Kind.points)
+                    Text("Character").tag(Kind.character)
+                }
+                .pickerStyle(.segmented)
+            }
+        }
+        .navigationTitle("Figure")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct PointsPreview: View {
     @State private var sample = SampleMovement()
 
     var body: some View {
@@ -20,8 +48,6 @@ struct FigurePreview: View {
                 .background(.regularMaterial, in: .rect(cornerRadius: 16))
                 .padding()
             }
-            .navigationTitle("Figure")
-            .navigationBarTitleDisplayMode(.inline)
     }
 }
 

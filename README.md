@@ -23,7 +23,7 @@ tells the other person's device that your hologram is off, and when you hang up.
 - Swift 6.4
 - [xtool](https://github.com/xtool-org/xtool), set up with an Apple ID and the iOS SDK from
   Xcode 27.3
-- An iPhone on iOS 17 or later, with Developer Mode on. The test phone is an iPhone 12.
+- An iPhone on iOS 18 or later, with Developer Mode on. The test phone is an iPhone 12.
 
 ## Test
 
@@ -56,7 +56,25 @@ usbipd attach --wsl --busid <busid>
 
 Apps signed with a free Apple ID stop opening after 7 days. Run `xtool dev` again to renew them.
 
+## The realistic character (optional)
+
+The app can show a realistic person made from a selfie. That file is never in this repository, so
+without one the app shows the points figure. To add your own:
+
+1. Make a character at [Avaturn](https://avaturn.me), with the type **T2**: T1 faces can't move.
+   Export it as GLB, and keep it outside this repository.
+2. Check it: `python3 scripts/check-character.py "path/to/character.glb"`
+3. Convert it with [Blender](https://www.blender.org) 4.5, which writes a USDZ that Git ignores:
+
+   ```bash
+   blender --background --factory-startup --python-exit-code 1 \
+     --python scripts/convert-character.py -- "path/to/character.glb"
+   ```
+
+Build again, open **Figure** on the first screen, and choose **Character**.
+
 ## Layout
 
 - `Sources/Holo/`: the app, which holds everything that needs the phone
+- `scripts/`: checks and converts the realistic character
 - `HoloCore/`: plain logic with no Apple frameworks, in its own Swift package

@@ -90,7 +90,7 @@ The web app already solves many of the problems here, in TypeScript. Its code ca
 - Keep the behaviour and the tuned numbers the same, so both apps act alike in a call. If you think one should change, tell me why first.
 - Carry over the test cases as well as the logic. Both apps should pass the same ones.
 - Write natural Swift, not TypeScript line by line.
-- Don't port the VRM code in `avatar/` (`retarget.ts`, `loadVrm.ts`, `faceExpressions.ts`). The points figure doesn't need it.
+- From the VRM code in `avatar/`, port only `retarget.ts` and its tests: the realistic figure needs them. Don't port `loadVrm.ts` or `faceExpressions.ts`.
 - If you find a bug in the web version, don't copy it. Tell me, so both apps get fixed.
 
 ## Facts about the calls we join
