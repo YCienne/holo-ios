@@ -17,6 +17,9 @@ final class RoomSession {
     private(set) var isInCall = false
     /// What the other person's app says about itself.
     private(set) var peer = PeerStatus()
+    private(set) var microphone = Microphone.on
+    /// Whether we send our own movement.
+    private(set) var hologram = HologramState.on
     /// How many movement frames arrive each second.
     private(set) var movementRate = 0
 
@@ -24,6 +27,7 @@ final class RoomSession {
     @ObservationIgnored private var client: SignallingClient?
     @ObservationIgnored private var iceServers: [IceServer] = []
     @ObservationIgnored private var peerConnection: PeerConnection?
+    @ObservationIgnored private var movementSender = MovementSender()
     @ObservationIgnored private var attempt: Task<Void, Never>?
     @ObservationIgnored private var slowNotice: Task<Void, Never>?
     @ObservationIgnored private var peerEvents: Task<Void, Never>?
@@ -42,6 +46,9 @@ final class RoomSession {
 
         state.handle(.started)
         attempt = Task { await run(room, as: clientID) }
+    }
+
+    private func noticeSlowServer() {
         slowNotice = Task {
             try? await Task.sleep(for: Self.slowServerDelay)
             handle(.serverIsSlow)
@@ -111,8 +118,41 @@ final class RoomSession {
     /// How long playback waits to keep movement even, in milliseconds.
     var playbackWait: Double? { peerConnection?.movement.playbackWait }
 
+    /// Stop tracking before turning it off, and start after turning it on. Then
+    /// `hologram: off` is only sent once nothing more can follow it.
+    func setHologram(_ state: HologramState) {
+        guard state != hologram else { return }
+        hologram = state
+        movementSender.hologram = state
+        peerConnection?.send(.hologram(state))
+    }
+
+    /// Sends our movement, unless the hologram is off or it's too soon.
+    /// `time` is when the camera saw it, in milliseconds.
+    func sendMovement(at time: Double, reading readFace: () -> FaceReading) {
+        guard state == .inCall, let peerConnection else { return }
+        do {
+            guard let message = try movementSender.message(at: time, reading: readFace) else { return }
+            peerConnection.sendMovement(message)
+        } catch {
+            log(error, while: "encoding movement")
+        }
+    }
+
+    func setMuted(_ isMuted: Bool) {
+        guard microphone != .refused else { return }
+        microphone = isMuted ? .muted : .on
+        peerConnection?.isMuted = isMuted
+    }
+
     private func run(_ room: RoomCode, as clientID: UUID) async {
         do {
+            // First, because the call is set up differently without it.
+            let isAllowed = await Microphone.isAllowed()
+            try Task.checkCancellation()
+            microphone = isAllowed ? .on : .refused
+
+            noticeSlowServer() // Only now: the question above can take a while.
             try await server.wake()
             try Task.checkCancellation()
             slowNotice?.cancel() // It's awake, so any wait from here isn't that.
@@ -197,7 +237,8 @@ final class RoomSession {
     /// A connection that has been through an offer can't be used for another.
     private func replacePeerConnection() throws -> PeerConnection {
         closePeerConnection()
-        let connection = try PeerConnection(iceServers: iceServers)
+        let connection = try PeerConnection(iceServers: iceServers, sendsVoice: microphone != .refused)
+        connection.isMuted = microphone == .muted // Also after they rejoin.
         peerConnection = connection
         return connection
     }
@@ -213,9 +254,8 @@ final class RoomSession {
                 case .state(let state):
                     handle(.peerConnection(state))
                 case .controlOpened:
-                    // This app doesn't send movement yet, so say so instead of
-                    // leaving them waiting for a figure.
-                    connection.send(.hologram(.off))
+                    // They assume it's on until told otherwise.
+                    connection.send(.hologram(hologram))
                 case .control(let message):
                     peer.handle(message)
                     if message == .bye { handle(.peerHungUp) }

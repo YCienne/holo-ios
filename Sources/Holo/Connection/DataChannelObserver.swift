@@ -16,6 +16,8 @@ final class DataChannelObserver: NSObject, RTCDataChannelDelegate, Sendable {
         var isClosed = false
     }
 
+    private static let mostWaitingBytes: UInt64 = 8 * 1024
+
     private let channels = OSAllocatedUnfairLock(uncheckedState: Channels())
     private let continuation: AsyncStream<PeerConnection.Event>.Continuation
     private let movement: MovementFeed
@@ -61,6 +63,15 @@ final class DataChannelObserver: NSObject, RTCDataChannelDelegate, Sendable {
             Logger.channels.error("Couldn't encode a control message")
             return false
         }
+    }
+
+    func sendMovement(_ message: String) {
+        let movement = channels.withLockUnchecked { $0.movement }
+        guard let movement, movement.readyState == .open else { return }
+        // A few frames are already waiting, so the network can't keep up. More
+        // would arrive too late to use, and take room from the voice.
+        guard movement.bufferedAmount < Self.mostWaitingBytes else { return }
+        _ = movement.sendData(RTCDataBuffer(data: Data(message.utf8), isBinary: false))
     }
 
     func close() {

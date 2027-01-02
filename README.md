@@ -10,13 +10,13 @@ Camera video never leaves the phone: only movement data and voice are sent, and 
 
 Early development. The app can join a call by its room code, play the other person's voice, and stand
 them in your room as a life-size figure that moves with them: made of points, or a realistic person
-if you [add one](#the-realistic-character-optional). It doesn't send your movement or
-voice yet: the other person sees "Hologram paused". Phases, gates and tasks are in
+if you [add one](#the-realistic-character-optional). It sends your voice, and the movement of your
+head and face, but not your body yet. Phases, gates and tasks are in
 [`ROADMAP.md`](ROADMAP.md).
 
 To connect a call, the app sends the signalling server a random ID made for that call. It also sends
 your phone's network addresses, which the server passes on to the other person. During the call, it
-tells the other person's device that your hologram is off, and when you hang up.
+tells the other person's device whether your hologram is on, and when you hang up.
 
 ## What you need
 

@@ -15,7 +15,14 @@ struct CallView: View {
             .ignoresSafeArea()
             .overlay(alignment: .top) { labels }
             .overlay(alignment: .bottom) { controls }
-            .onAppear { room.start(showing: session.movement(at:)) }
+            .onAppear {
+                room.start(showing: session.movement(at:))
+                if session.hologram == .on { setHologram(.on) }
+            }
+            .onChange(of: room.hint) { _, hint in
+                // No camera means no movement to send, so tell them.
+                if hint == .cameraDenied || hint == .unavailable { setHologram(.off) }
+            }
             .onDisappear {
                 meter.stop()
                 room.stop()
@@ -26,6 +33,9 @@ struct CallView: View {
         VStack(spacing: 8) {
             if let notice = session.peer.notice(in: session.state, isIdle: room.isIdle) {
                 label(text(for: notice))
+            }
+            if session.microphone == .refused {
+                label("They can't hear you. Tap the microphone button to allow it in Settings.")
             }
             if let hint = room.hint {
                 label(text(for: hint))
@@ -50,6 +60,8 @@ struct CallView: View {
                         room.showsCharacter ? "circle.dotted" : "person.fill"
                     ) { room.switchFigure() }
                 }
+                microphoneButton
+                hologramButton
 
                 Button("Leave", role: .destructive) { session.leave() }
                     .buttonStyle(.borderedProminent)
@@ -59,11 +71,54 @@ struct CallView: View {
         .padding()
     }
 
+    private var canSendHologram: Bool {
+        RoomScene.canTrackFace && room.hint != .cameraDenied && room.hint != .unavailable
+    }
+
+    private var hologramButton: some View {
+        let isOn = session.hologram == .on
+        return roundButton(isOn ? "Turn my hologram off" : "Turn my hologram on", isOn ? "person.fill" : "person.slash.fill") {
+            setHologram(isOn ? .off : .on)
+        }
+        .tint(isOn ? nil : .red)
+        .disabled(!canSendHologram)
+    }
+
+    /// Turning it off stops the front camera first, then the sending, and only
+    /// then tells the other person.
+    private func setHologram(_ state: HologramState) {
+        if state == .on, canSendHologram {
+            session.setHologram(.on)
+            room.trackFace(session.sendMovement)
+        } else {
+            room.stopTrackingFace()
+            session.setHologram(.off)
+        }
+    }
+
+    @ViewBuilder
+    private var microphoneButton: some View {
+        switch session.microphone {
+        case .on:
+            roundButton("Mute", "mic.fill") { session.setMuted(true) }
+        case .muted:
+            roundButton("Unmute", "mic.slash.fill") { session.setMuted(false) }
+                .tint(.red)
+        case .refused:
+            roundButton("Open Settings", "mic.slash.fill") { openSettings() }
+        }
+    }
+
     private func roundButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(title, systemImage: symbol, action: action)
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
             .background(.regularMaterial, in: .capsule)
+    }
+
+    private func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     private func label(_ text: String) -> some View {
@@ -85,8 +140,8 @@ struct CallView: View {
 
     private func text(for hint: RoomScene.Hint) -> String {
         switch hint {
-        case .cameraDenied: "Holo needs the camera to show them in your room. Allow it in Settings. You can still hear them."
-        case .unavailable: "Your room can't be shown right now. You can still hear them."
+        case .cameraDenied: "Holo needs the camera to show them in your room. Allow it in Settings. You can still talk."
+        case .unavailable: "Your room can't be shown right now. You can still talk."
         case .lookForFloor: "Point at the floor and move your iPhone slowly"
         case .tapFloor: "Tap the floor where they should stand"
         case .thatIsNotTheFloor: "That isn't the floor. Tap the floor instead."

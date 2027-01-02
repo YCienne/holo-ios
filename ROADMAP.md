@@ -39,7 +39,7 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 - [x] 8. Replaced by task 5 of the Showcase phase, which measures an optimised build. It was: measure frame rate, delay, heat and battery use over a 10-minute call.
 
 ## Phase 6: Showcase
-This phase comes next, before phases 3, 4 and 5. I'm still receiving only. Afterwards the project pauses.
+This phase comes before phases 3, 4 and 5.
 
 Gate: I've filmed a realistic person standing in my room, moving and talking live
 Approved: no
@@ -57,7 +57,6 @@ The selfie, the GLB and the USDZ are never committed, because this repository is
 ## Phase 3: Let them see me
 Gate: Both people hear each other, and my face moves on the other side
 Approved: no
-Paused: yes
 Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev build`
 
 - [ ] 1. Send my voice, with a mute button and a clear message if microphone access is refused. (review)
@@ -70,7 +69,6 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 ## Phase 4: My whole body
 Gate: The other person sees my body move as well as my face
 Approved: no
-Paused: yes
 Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev build`
 
 - [ ] 1. Test the options for front-camera body tracking on my iPhone 12 (Vision and MediaPipe), record the results in `docs/measurements.md`, and agree one with me.
@@ -82,7 +80,6 @@ Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev buil
 ## Phase 5: Ready for real calls
 Gate: A call survives a bad network, and I'd show it to someone
 Approved: no
-Paused: yes
 Check: `(cd HoloCore && swift test) && APPIMAGE_EXTRACT_AND_RUN=1 xtool dev build`
 
 - [ ] 1. Reconnect a dropped call for about 30 seconds, from either side. Don't send the new connection candidates that belong to the old one. Act on the end of the other side's candidates, with a time limit on connecting, because WebRTC 159 has no signal for it and can wait forever.

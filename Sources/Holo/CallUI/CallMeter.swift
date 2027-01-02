@@ -32,6 +32,7 @@ final class CallMeter {
                 let sample = CallSample(
                     framesDrawn: Int((Double(room.framesDrawn - drawn) / seconds).rounded()),
                     movementFrames: session.movementRate,
+                    tracking: room.trackingDelay,
                     network: network,
                     playbackWait: session.playbackWait,
                     heat: Self.heat,
@@ -80,6 +81,7 @@ struct CallMeterView: View {
         if let sample = meter.latest {
             Text("""
                 Drawn \(sample.framesDrawn)/s · Movement \(sample.movementFrames)/s
+                My tracking \(text(sample.tracking))
                 Network \(text(sample.network)) · Wait \(text(sample.playbackWait))
                 \(meter.setup)
                 Heat \("\(sample.heat)")
