@@ -103,6 +103,14 @@ final class RoomSession {
         peerConnection?.movement.frame(at: now)
     }
 
+    /// Milliseconds from one phone to the other: half the time there and back.
+    func networkDelay() async -> Double? {
+        await peerConnection?.roundTripTime().map { $0 / 2 }
+    }
+
+    /// How long playback waits to keep movement even, in milliseconds.
+    var playbackWait: Double? { peerConnection?.movement.playbackWait }
+
     private func run(_ room: RoomCode, as clientID: UUID) async {
         do {
             try await server.wake()

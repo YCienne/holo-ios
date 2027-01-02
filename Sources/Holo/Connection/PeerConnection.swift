@@ -117,6 +117,20 @@ final class PeerConnection {
         channels.send(message)
     }
 
+    /// In milliseconds, or nil while it isn't known.
+    func roundTripTime() async -> Double? {
+        await withCheckedContinuation { continuation in
+            connection.statistics { @Sendable report in
+                // WebRTC tests many routes and reports them all. Only the one
+                // that carries the call matters.
+                let transport = report.statistics.values.first { $0.type == "transport" }
+                let route = (transport?.values["selectedCandidatePairId"] as? String).flatMap { report.statistics[$0] }
+                let seconds = route?.values["currentRoundTripTime"] as? Double
+                continuation.resume(returning: seconds.map { $0 * 1000 })
+            }
+        }
+    }
+
     func close() {
         channels.close()
         connection.close()
