@@ -46,7 +46,10 @@ jobs:
 
           # Questions and reviews only. The Claude app can write to the repository
           # whatever `permissions` says above, so the tools that change files or
-          # commit are turned off here.
+          # commit are turned off here. The permission mode refuses any other
+          # command that would need approval, which the action's default mode
+          # could let through.
           claude_args: >-
+            --permission-mode default
             --disallowedTools "Edit,Write,NotebookEdit,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*),Bash(*git-push.sh*),mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
 
