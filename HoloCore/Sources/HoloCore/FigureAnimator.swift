@@ -33,35 +33,20 @@ public struct FigureAnimator: Sendable {
     /// 1 when the legs are drawn, and 0 when the figure ends at the waist.
     private var legs: Float = 0
 
-    private var lastFrame: PoseFrame?
-    private var lastNewFrame: Double?
-    private var lastUpdate: Double?
-    private var idleSeconds: Float = 0
+    private var clock = MovementClock()
 
     public init() {}
 
     /// Whether the figure is idling because no new movement has arrived.
-    public private(set) var isIdle = false
+    public var isIdle: Bool { clock.isIdle }
 
     /// Call once for each drawn frame. `now` is in milliseconds.
     public mutating func update(with frame: PoseFrame?, at now: Double) -> FigurePose {
-        // Capped, so that drawing again after a pause doesn't jump.
-        let seconds = Float(min(max(now - (lastUpdate ?? now), 0), 250) / 1000)
-        lastUpdate = now
-
-        if let frame {
-            if frame.seq != lastFrame?.seq { lastNewFrame = now }
-            lastFrame = frame
-        }
-        isIdle = lastNewFrame.map { now - $0 >= IdleMovement.timeout } ?? true
-
+        let seconds = clock.advance(to: now, with: frame)
         let isFirst = points.isEmpty && head.opacity == 0
-        // Hold their last pose, also while a new connection replaces a lost one.
         // Before they have ever moved, stand still.
-        follow(frame ?? lastFrame ?? .resting, seconds: isFirst ? .infinity : seconds)
-
-        idleSeconds = isIdle ? idleSeconds + seconds : 0
-        return pose(leaning: isIdle ? IdleMovement.lean(after: idleSeconds) : Rotation.none)
+        follow(clock.lastFrame ?? .resting, seconds: isFirst ? .infinity : seconds)
+        return pose(leaning: clock.lean)
     }
 
     private mutating func follow(_ frame: PoseFrame, seconds: Float) {

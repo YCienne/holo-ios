@@ -32,10 +32,25 @@ struct CallView: View {
     }
 
     private var controls: some View {
-        Button("Leave", role: .destructive) { session.leave() }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding()
+        HStack(spacing: 12) {
+            if room.hasCharacter {
+                roundButton(
+                    room.showsCharacter ? "Show the points figure" : "Show the realistic character",
+                    room.showsCharacter ? "circle.dotted" : "person.fill"
+                ) { room.switchFigure() }
+            }
+            Button("Leave", role: .destructive) { session.leave() }
+                .buttonStyle(.borderedProminent)
+        }
+        .controlSize(.large)
+        .padding()
+    }
+
+    private func roundButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(title, systemImage: symbol, action: action)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .background(.regularMaterial, in: .capsule)
     }
 
     private func label(_ text: String) -> some View {

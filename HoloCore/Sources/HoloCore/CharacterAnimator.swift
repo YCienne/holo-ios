@@ -15,6 +15,7 @@ public struct CharacterAnimator: Sendable {
     private static let closedEyeScore: Float = 0.8
     private static let blinks: Set<String> = ["eyeBlinkLeft", "eyeBlinkRight"]
 
+    private var clock = MovementClock()
     private var body: BodyAnimator
     private var head = Rotation.none
     private var face: [String: Float]
@@ -26,16 +27,21 @@ public struct CharacterAnimator: Sendable {
         face = Dictionary(uniqueKeysWithValues: shapes.map { ($0, 0) })
     }
 
-    /// Call once for each drawn frame, with the seconds since the last one.
-    public mutating func update(with frame: PoseFrame?, seconds: Float) -> CharacterPose {
+    /// Whether the figure is idling because no new movement has arrived.
+    public var isIdle: Bool { clock.isIdle }
+
+    /// Call once for each drawn frame. `now` is in milliseconds.
+    public mutating func update(with frame: PoseFrame?, at now: Double) -> CharacterPose {
+        let seconds = clock.advance(to: now, with: frame)
         let share = Smoothing.share(rate: Smoothing.movementRate, seconds: seconds)
-        let bones = body.update(with: frame?.joints ?? [:], seconds: seconds)
+        var bones = body.update(with: clock.lastFrame?.joints ?? [:], seconds: seconds)
 
         // Without scores no face was found, and then `head` isn't a measurement
-        // either: ease both back to neutral.
-        let scores = frame?.face ?? [:]
+        // either: ease both back to neutral. The same while idling, because a
+        // face frozen halfway through a word looks broken.
+        let scores = isIdle ? [:] : clock.lastFrame?.face ?? [:]
         var headTarget = Rotation.none
-        if let frame, !scores.isEmpty {
+        if let frame = clock.lastFrame, !scores.isEmpty {
             // `head` is how the head is turned in the room, and the neck has
             // turned it already.
             let neck = Rotation.combine(bones[.spine] ?? Rotation.none, after: bones[.neck] ?? Rotation.none)
@@ -45,6 +51,7 @@ public struct CharacterAnimator: Sendable {
         for (name, current) in face {
             face[name] = blend(current, Self.target(for: name, in: scores), share)
         }
+        if let spine = bones[.spine] { bones[.spine] = Rotation.combine(clock.lean, after: spine) }
         return CharacterPose(bones: bones, head: head, face: face)
     }
 

@@ -9,7 +9,8 @@ Camera video never leaves the phone: only movement data and voice are sent, and 
 ## Status
 
 Early development. The app can join a call by its room code, play the other person's voice, and stand
-them in your room as a life-size points figure that moves with them. It doesn't send your movement or
+them in your room as a life-size figure that moves with them: made of points, or a realistic person
+if you [add one](#the-realistic-character-optional). It doesn't send your movement or
 voice yet: the other person sees "Hologram paused". Phases, gates and tasks are in
 [`ROADMAP.md`](ROADMAP.md).
 
